@@ -1,42 +1,135 @@
-# KRYPTX - Crypto Research Platform
+# KRYPTX - Crypto Trading Platform
 
-A mobile-first PERN stack crypto research application with JWT authentication, role-based access control, wallet management, user balance system, and customer support chat.
+A mobile-first full-stack crypto trading platform built with the PERN stack (PostgreSQL, Express, React, Node.js). Features JWT authentication, role-based access control (user/admin), multi-coin wallet management, real-time market data with candlestick charts, a trading/betting game system with admin-controlled outcomes, coin swap/transfer with live exchange rates, and integrated customer support chat. Dark-themed KRYPTX branding throughout.
+
+---
 
 ## Tech Stack
 
-- **Frontend**: React, TypeScript, Tailwind CSS, Shadcn UI, Wouter, TanStack Query
-- **Backend**: Express.js, Node.js
-- **Database**: PostgreSQL with Drizzle ORM
-- **Auth**: JWT (jsonwebtoken) + bcryptjs password hashing
+| Layer | Technology |
+|-------|-----------|
+| **Frontend** | React 18, TypeScript, Tailwind CSS, Shadcn UI, Wouter (routing), TanStack Query v5 |
+| **Backend** | Express.js, Node.js, JWT (jsonwebtoken), bcryptjs |
+| **Database** | PostgreSQL with Drizzle ORM |
+| **Authentication** | JWT-based with bcrypt password hashing, role-based (user / admin) |
+| **Market Data** | CoinGecko free API (real-time prices, OHLC candlestick data, exchange rates) |
+| **Build Tool** | Vite |
+
+---
 
 ## Features
 
-- Dark-themed KRYPTX branded UI (mobile-first)
-- User signup/login with JWT authentication
-- Role-based access control (user / admin)
-- User dashboard with balance card, service grid, and bottom navigation
-- Research pages for 5 coins: BTC, ETH, USDT, USDC, DOGE
-- Wallet address management (admin-controlled)
-- Customer support chat between users and admin
-- Admin panel with user management, balance setting, message center
-- Account settings (change username, password, email)
-- Forgot/reset password flow
+### User Dashboard
+- Mobile-first dark-themed UI with bottom sticky navbar (5 tabs: Home, Market, Trade, Transfer, Asset)
+- Multi-coin balance display showing BTC, ETH, USDT, USDC, DOGE with individual balances
+- Service grid: Recharge, Withdraw, Loan, Smart Contract, NFT, Customer Support
 
-## Environment Variables (.env)
+### Authentication & Accounts
+- User signup and login with JWT tokens stored in localStorage
+- Role-based access: regular users cannot access admin panel, admin cannot use client login
+- Account settings: change username, change password, change email
+- Forgot/reset password flow with token-based reset
 
-Create a `.env` file in the project root with the following variables:
+### Recharge (Deposit)
+- Coin listing page showing all 5 supported coins
+- Each coin page displays the admin-configured wallet address and supported networks
+- Users send crypto to the displayed address to recharge
+
+### Withdraw
+- Select from coins that have a balance
+- Enter external wallet address (manual text input)
+- Enter network name manually (e.g., ERC-20, TRC-20, BEP-20)
+- Enter withdrawal amount
+- Simulated 3-second processing, then displays an error message directing users to contact customer support
+
+### Coin Swap / Transfer
+- Convert between any of the 5 supported coins
+- Real-time exchange rates fetched from CoinGecko API
+- Network fees applied per coin:
+  - BTC: 0.0005 BTC
+  - ETH: 0.005 ETH
+  - USDT: 1 USDT
+  - USDC: 1 USDC
+  - DOGE: 2 DOGE
+- Shows rate, fee, and estimated receive amount before confirming
+
+### Market Data
+- Live coin prices and 24-hour change percentages from CoinGecko
+- Interactive candlestick charts with multiple timeframes: 1 Day, 7 Days, 30 Days, 90 Days
+- Canvas-rendered OHLC charts for each coin
+
+### Trading / Betting Game
+- Users choose a prediction: **Buy More** (price goes up) or **Sell Less** (price goes down)
+- Select which coin to bet with (BTC, ETH, USDT, USDC, DOGE)
+- 8 duration options with increasing profit percentages:
+  - 30s (20%), 60s (25%), 90s (30%), 120s (35%), 180s (40%), 240s (45%), 360s (50%), 480s (55%)
+- Per-coin balance is deducted when placing a trade
+- On win: bet amount + profit percentage returned to coin balance
+- On loss: bet amount is forfeited
+- Demo candlestick chart displayed during countdown (green upward candles for buy, red downward for sell)
+- Result screen shows win/loss with animated demo candle chart
+- Countdown timer with circular progress indicator
+- Admin decides win/loss outcome for each trade
+- Auto-loss if admin doesn't decide before trade expiry
+- Server-side 5-second interval auto-expires pending trades
+
+### Customer Support Chat
+- Real-time messaging between users and admin
+- Unread message badges on admin conversation list
+- Message history preserved per user
+
+### Admin Panel (`/admin`)
+- Separate admin login (blocks regular user accounts)
+- Sidebar navigation with sections:
+  - **Dashboard**: Overview
+  - **Manage Users**: View all users with per-coin balances, set individual coin balances
+  - **Messages**: View all user conversations, reply to messages, unread badges
+  - **Manage Trades**: View pending trades with coin info, set Win/Loss outcome per trade, 5-second auto-refresh
+  - **Manage Wallets**: Edit wallet addresses per coin, free-text network input (add/remove networks)
+  - **Wallet Logs**: View history of wallet address changes
+  - **Change Username / Password**: Admin account settings
+
+---
+
+## Supported Coins
+
+| Coin | Symbol | Icon |
+|------|--------|------|
+| Bitcoin | BTC | Orange |
+| Ethereum | ETH | Blue |
+| Tether | USDT | Green |
+| USD Coin | USDC | Blue |
+| Dogecoin | DOGE | Gold |
+
+---
+
+## Database Schema
+
+| Table | Description |
+|-------|-------------|
+| `users` | User accounts: id, username, email, password (hashed), role, balance (legacy), resetToken, resetTokenExpiry, createdAt |
+| `user_balances` | Per-coin balances: id, userId, coinName (BTC/ETH/USDT/USDC/DOGE), balance (numeric 18,8) |
+| `transfer_logs` | Coin swap history: id, userId, fromCoin, toCoin, fromAmount, toAmount, rate, fee, createdAt |
+| `wallets` | Admin-managed wallet addresses: id, coinName, walletAddress, networks (text array), updatedAt |
+| `wallet_change_logs` | Wallet address change history: id, coinName, oldAddress, newAddress, changedAt |
+| `messages` | Chat messages: id, senderId, receiverId, content, isRead, createdAt |
+| `trades` | Trading/betting records: id, userId, tradeType, coinName, duration, profitPercent, betAmount, status, adminDecision, resultAmount, expiresAt, createdAt, resolvedAt |
+
+---
+
+## Environment Variables
+
+Create a `.env` file in the project root:
 
 ```env
 # PostgreSQL database connection string
 DATABASE_URL=postgresql://username:password@localhost:5432/kryptx
 
-# Secret key used for signing JWT tokens (use any strong random string)
+# Secret key for signing JWT tokens (use a strong random string)
 SESSION_SECRET=your_secret_key_here
 ```
 
-### How to generate a strong SESSION_SECRET
-
-You can generate a random secret using Node.js:
+### Generate a strong SESSION_SECRET
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
@@ -48,51 +141,21 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 postgresql://USERNAME:PASSWORD@HOST:PORT/DATABASE_NAME
 ```
 
-Example for local PostgreSQL:
+Example:
 ```
 postgresql://postgres:mypassword@localhost:5432/kryptx
 ```
 
-## Database Setup
+---
 
-### Option 1: Automatic (recommended)
+## Getting Started
 
-The app automatically creates tables and seeds data on first run using Drizzle ORM.
+### Prerequisites
 
-```bash
-npm install
-npm run db:push
-npm run dev
-```
+- Node.js 18+
+- PostgreSQL database
 
-### Option 2: Manual with PostgreSQL
-
-```bash
-createdb kryptx
-psql -U your_username -d kryptx -f database-setup.sql
-```
-
-### Option 3: Manual with MySQL
-
-See `database-setup-mysql.sql` for the MySQL equivalent commands.
-
-## Database Tables
-
-| Table | Description |
-|-------|-------------|
-| `users` | User accounts with username, email, hashed password, role, balance |
-| `wallets` | Coin wallet addresses (BTC, ETH, USDT, USDC, DOGE) with supported networks |
-| `wallet_change_logs` | History of wallet address changes |
-| `messages` | Customer support chat messages between users and admin |
-
-## Default Admin Credentials
-
-After setup, an admin account is automatically seeded:
-
-- **Email**: admin@cryptoapp.com
-- **Password**: admin123
-
-## Running Locally
+### Installation
 
 1. Clone the repository:
    ```bash
@@ -105,9 +168,9 @@ After setup, an admin account is automatically seeded:
    npm install
    ```
 
-3. Create your `.env` file (see Environment Variables section above)
+3. Create your `.env` file with `DATABASE_URL` and `SESSION_SECRET` (see Environment Variables above)
 
-4. Set up the database:
+4. Push the database schema:
    ```bash
    npm run db:push
    ```
@@ -119,68 +182,148 @@ After setup, an admin account is automatically seeded:
 
 6. Open `http://localhost:5000` in your browser
 
-## API Endpoints
+### Alternative: Manual Database Setup
 
-### Auth
-- `POST /api/auth/signup` - Register new user
-- `POST /api/auth/login` - Login (returns JWT token)
-- `GET /api/auth/me` - Get current user info
-- `PUT /api/auth/change-username` - Change username
-- `PUT /api/auth/change-password` - Change password
-- `PUT /api/auth/change-email` - Change email
-- `POST /api/auth/forgot-password` - Request password reset
-- `POST /api/auth/reset-password` - Reset password with token
+If you prefer to set up the database manually using SQL:
 
-### Wallets
-- `GET /api/wallets` - Get all wallet addresses
-- `GET /api/wallets/:coin` - Get wallet for specific coin
+```bash
+createdb kryptx
+psql -U your_username -d kryptx -f database-setup-mysql.sql
+```
 
-### Messages (Customer Support)
-- `POST /api/messages/send` - Send a message
-- `GET /api/messages/my-conversation` - Get user's chat history
+The SQL file contains all 7 tables and seeds the admin account and default wallet addresses.
 
-### Admin Only
-- `GET /api/admin/users` - List all users
-- `PUT /api/admin/users/balance` - Set a user's balance
-- `PUT /api/admin/wallets/:coin` - Update wallet address
-- `GET /api/admin/wallet-logs` - View wallet change history
-- `GET /api/admin/conversations` - View all user conversations
-- `GET /api/messages/conversation/:userId` - View specific user's chat
+---
+
+## Default Admin Credentials
+
+After setup, an admin account is automatically seeded:
+
+| Field | Value |
+|-------|-------|
+| **Email** | admin@cryptoapp.com |
+| **Password** | admin123 |
+
+Access the admin panel at `/admin` and log in with these credentials.
+
+---
 
 ## App Routes
 
-| Route | Description |
-|-------|-------------|
-| `/` | Landing page |
-| `/login` | User login (blocks admin accounts) |
-| `/signup` | User registration |
-| `/dashboard` | User dashboard |
-| `/research` | Coin listing |
-| `/research/:coin` | Coin detail with wallet address |
-| `/forgot-password` | Password reset |
-| `/admin` | Admin login and panel |
+| Route | Description | Access |
+|-------|-------------|--------|
+| `/` | Landing page (redirects to /dashboard if logged in) | Public |
+| `/login` | User login (blocks admin accounts) | Public |
+| `/signup` | User registration | Public |
+| `/forgot-password` | Password reset request | Public |
+| `/dashboard` | User dashboard with 5-tab navigation | User only |
+| `/recharge` | Coin listing for deposits | User only |
+| `/recharge/:coin` | Coin wallet address and network details | User only |
+| `/admin` | Admin login and management panel | Admin only |
+
+---
+
+## API Endpoints
+
+### Authentication
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/auth/signup` | Register new user (returns JWT + balances) |
+| POST | `/api/auth/login` | Login (returns JWT + balances) |
+| GET | `/api/auth/me` | Get current user info with balances |
+| PUT | `/api/auth/change-username` | Change username |
+| PUT | `/api/auth/change-password` | Change password |
+| PUT | `/api/auth/change-email` | Change email |
+| POST | `/api/auth/forgot-password` | Request password reset token |
+| POST | `/api/auth/reset-password` | Reset password with token |
+
+### Balances & Transfers
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/balances` | Get current user's all coin balances |
+| GET | `/api/exchange-rate?from=X&to=Y` | Get real-time exchange rate + network fee |
+| POST | `/api/transfers` | Swap coins (fromCoin, toCoin, amount) |
+
+### Wallets
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/wallets` | Get all wallet addresses |
+| GET | `/api/wallets/:coin` | Get wallet for specific coin |
+
+### Messages (Customer Support)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/messages/send` | Send a message |
+| GET | `/api/messages/my-conversation` | Get user's chat history |
+
+### Trades
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/trades` | Create a new trade (deducts per-coin balance) |
+| GET | `/api/trades/active` | Get user's current/latest trade |
+
+### Admin Only
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/admin/users` | List all non-admin users with balances |
+| PUT | `/api/admin/users/balance` | Set a user's per-coin balance (userId, coinName, balance) |
+| PUT | `/api/admin/wallets/:coin` | Update wallet address and networks |
+| GET | `/api/admin/wallet-logs` | View wallet change history |
+| GET | `/api/admin/conversations` | View all user conversations |
+| GET | `/api/messages/conversation/:userId` | View specific user's chat |
+| GET | `/api/admin/trades` | List pending trades with coin info |
+| PUT | `/api/admin/trades/:id/decide` | Set win/loss decision for a trade |
+
+---
 
 ## Project Structure
 
 ```
 client/src/
-  lib/auth.tsx              - Auth context provider
-  pages/landing.tsx         - Landing page
-  pages/dashboard.tsx       - User dashboard
-  pages/login.tsx           - User login
-  pages/signup.tsx          - User signup
-  pages/admin.tsx           - Admin panel
-  pages/research.tsx        - Coin listing
-  pages/coin-detail.tsx     - Coin details
-  pages/forgot-password.tsx - Password reset
+  lib/
+    auth.tsx                  - Auth context provider (JWT, user state, balances)
+    queryClient.ts            - TanStack Query client configuration
+  pages/
+    landing.tsx               - KRYPTX branded landing page (dark theme)
+    login.tsx                 - User login page (blocks admin accounts)
+    signup.tsx                - User registration page
+    forgot-password.tsx       - Password reset flow
+    dashboard.tsx             - User dashboard (HomeTab, MarketTab, TradeTab, TransferTab, AssetTab)
+    recharge.tsx              - Coin listing for deposits
+    recharge-detail.tsx       - Coin wallet address + network details
+    admin.tsx                 - Admin login + full management panel
+  components/ui/              - Shadcn UI components
+  hooks/
+    use-toast.ts              - Toast notification hook
 
 server/
-  auth.ts                   - JWT middleware
-  db.ts                     - Database connection
-  routes.ts                 - API endpoints
-  seed.ts                   - Database seeding
-  storage.ts                - Storage layer
+  index.ts                    - Server entry point
+  auth.ts                     - JWT middleware, password hashing, token generation
+  db.ts                       - PostgreSQL database connection (Drizzle)
+  routes.ts                   - All API endpoints (auth, balances, transfers, trades, admin)
+  seed.ts                     - Database seeding (admin user + wallet addresses)
+  storage.ts                  - Database storage layer (CRUD for all tables)
+  vite.ts                     - Vite dev server integration
 
 shared/
-  schema.ts                 - Drizzle schema + Zod validation
+  schema.ts                   - Drizzle schema (7 tables) + Zod validation schemas + TypeScript types
+
+database-setup-mysql.sql      - SQL file with all tables + seed data
 ```
+
+---
+
+## Scripts
+
+| Script | Command | Description |
+|--------|---------|-------------|
+| `dev` | `npm run dev` | Start development server (Express + Vite) on port 5000 |
+| `build` | `npm run build` | Build for production |
+| `start` | `npm start` | Start production server |
+| `db:push` | `npm run db:push` | Push Drizzle schema to database |
+
+---
+
+## License
+
+MIT
