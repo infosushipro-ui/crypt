@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Link } from "wouter";
+import { useState, useEffect } from "react";
+import { Link, useLocation } from "wouter";
+import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +15,14 @@ export default function ForgotPasswordPage() {
   const [isResetting, setIsResetting] = useState(false);
   const [success, setSuccess] = useState(false);
   const { toast } = useToast();
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (user) {
+      setLocation(user.role === "admin" ? "/admin" : "/dashboard");
+    }
+  }, [user, setLocation]);
 
   const handleForgot = async (e: React.FormEvent) => {
     e.preventDefault();

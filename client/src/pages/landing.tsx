@@ -40,7 +40,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     if (user) {
-      setLocation("/dashboard");
+      setLocation(user.role === "admin" ? "/admin" : "/dashboard");
     }
   }, [user, setLocation]);
 
