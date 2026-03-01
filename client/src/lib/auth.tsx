@@ -28,17 +28,38 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+function getStorageKey(): string {
+  if (window.location.pathname.startsWith("/admin")) {
+    return "admin_token";
+  }
+  return "token";
+}
+
+function getSavedToken(): { token: string; key: string } | null {
+  const adminToken = localStorage.getItem("admin_token");
+  const userToken = localStorage.getItem("token");
+  const isAdminPath = window.location.pathname.startsWith("/admin");
+
+  if (isAdminPath && adminToken) return { token: adminToken, key: "admin_token" };
+  if (!isAdminPath && userToken) return { token: userToken, key: "token" };
+  if (adminToken) return { token: adminToken, key: "admin_token" };
+  if (userToken) return { token: userToken, key: "token" };
+  return null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [storageKey, setStorageKey] = useState<string>("token");
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const savedToken = localStorage.getItem("token");
-    if (savedToken) {
-      setToken(savedToken);
+    const saved = getSavedToken();
+    if (saved) {
+      setToken(saved.token);
+      setStorageKey(saved.key);
       fetch("/api/auth/me", {
-        headers: { Authorization: `Bearer ${savedToken}` },
+        headers: { Authorization: `Bearer ${saved.token}` },
       })
         .then((res) => {
           if (res.ok) return res.json();
@@ -46,9 +67,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         .then((userData) => {
           setUser(userData);
+          const correctKey = userData.role === "admin" ? "admin_token" : "token";
+          if (saved.key !== correctKey) {
+            localStorage.removeItem(saved.key);
+            localStorage.setItem(correctKey, saved.token);
+            setStorageKey(correctKey);
+          }
         })
         .catch(() => {
-          localStorage.removeItem("token");
+          localStorage.removeItem(saved.key);
           setToken(null);
         })
         .finally(() => setIsLoading(false));
@@ -58,38 +85,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback((newToken: string, newUser: AuthUser) => {
-    localStorage.setItem("token", newToken);
+    const key = newUser.role === "admin" ? "admin_token" : "token";
+    localStorage.setItem(key, newToken);
+    setStorageKey(key);
     setToken(newToken);
     setUser(newUser);
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem("token");
+    localStorage.removeItem(storageKey);
     setToken(null);
     setUser(null);
-  }, []);
+  }, [storageKey]);
 
   const updateUser = useCallback((updatedUser: AuthUser) => {
     setUser(updatedUser);
   }, []);
 
   const refreshUser = useCallback(async () => {
-    const savedToken = token || localStorage.getItem("token");
-    if (!savedToken) return;
+    const currentToken = token || localStorage.getItem(storageKey);
+    if (!currentToken) return;
     try {
       const res = await fetch("/api/auth/me", {
-        headers: { Authorization: `Bearer ${savedToken}` },
+        headers: { Authorization: `Bearer ${currentToken}` },
       });
       if (res.ok) {
         const userData = await res.json();
         setUser(userData);
       } else if (res.status === 401) {
-        localStorage.removeItem("token");
+        localStorage.removeItem(storageKey);
         setToken(null);
         setUser(null);
       }
     } catch {}
-  }, [token]);
+  }, [token, storageKey]);
 
   return (
     <AuthContext.Provider value={{ user, token, login, logout, isLoading, updateUser, refreshUser }}>
