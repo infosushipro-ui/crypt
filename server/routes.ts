@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword } from "./auth";
-import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema, transferSchema } from "@shared/schema";
+import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema, transferSchema, updatePlatformSettingSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
 
@@ -314,6 +314,15 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/messages/unread-count", authenticateToken, async (req, res) => {
+    try {
+      const count = await storage.getUnreadCountForUser(req.user!.userId);
+      return res.json({ count });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
   app.get("/api/admin/conversations", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const conversations = await storage.getUserConversationsForAdmin(req.user!.userId);
@@ -500,6 +509,10 @@ export async function registerRoutes(
       const bet = parseFloat(betAmount);
       if (bet <= 0) return res.status(400).json({ message: "Bet amount must be greater than 0" });
 
+      const minBetSetting = await storage.getPlatformSetting("min_bet_amount");
+      const minBet = parseFloat(minBetSetting || "1");
+      if (bet < minBet) return res.status(400).json({ message: `Minimum bet amount is ${minBet}` });
+
       await storage.initUserBalances(userId);
       const coinBal = await storage.getUserBalance(userId, coinName);
       const balance = parseFloat(coinBal?.balance || "0");
@@ -572,8 +585,43 @@ export async function registerRoutes(
       if (!trade) return res.status(404).json({ message: "Trade not found" });
       if (trade.status !== "pending") return res.status(400).json({ message: "Trade already resolved" });
 
+      if (parsed.data.profitPercent) {
+        await storage.updateTradeProfitPercent(tradeId, parsed.data.profitPercent);
+      }
+
       const updated = await storage.decideTrade(tradeId, parsed.data.decision);
       return res.json(updated);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/settings", authenticateToken, requireAdmin, async (_req, res) => {
+    try {
+      const minBet = await storage.getPlatformSetting("min_bet_amount") || "1";
+      return res.json({ min_bet_amount: minBet });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.put("/api/admin/settings", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const parsed = updatePlatformSettingSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+      await storage.setPlatformSetting(parsed.data.key, parsed.data.value);
+      return res.json({ message: "Setting updated" });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/settings/min-bet", async (_req, res) => {
+    try {
+      const minBet = await storage.getPlatformSetting("min_bet_amount") || "1";
+      return res.json({ minBet });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }

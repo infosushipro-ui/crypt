@@ -21,7 +21,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Withdraw flow: Transfer tab → Withdraw → coin list (only coins with balance selectable) → enter wallet address + network (manual text) + amount → 3s loading → always shows error "contact customer support"
 - Coin swap: Transfer tab → Swap → select from/to coins, enter amount, real-time CoinGecko rate + network fees (BTC=0.0005, ETH=0.005, USDT=1, USDC=1, DOGE=2), execute swap
 - Profile dropdown with Account Settings (change username, password, email)
-- Customer Support chat: users message admin, admin sees conversations with unread badges
+- Customer Support chat: users message admin, admin sees conversations with unread badges; client sees unread badge on Customer Support icon (auto-refresh every 5s without page reload)
 - Recharge flow: /recharge shows coin list → /recharge/:coin shows wallet address + supported networks
 - Market tab: coin list → click to see real-time price, 24h change, and candlestick chart (1D/7D/30D/90D)
 - Admin panel at /admin with sidebar navigation:
@@ -38,11 +38,15 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
   - Select coin to bet with (BTC, ETH, USDT, USDC, DOGE)
   - 8 duration options: 30s(20%), 60s(25%), 90s(30%), 120s(35%), 180s(40%), 240s(45%), 360s(50%), 480s(55%)
   - Per-coin balance deducted when placing trade; returned + profit on win, lost on loss
-  - Demo candlestick chart on waiting/result screens (green candles = win direction, red candles = loss direction)
-  - Admin decides win/loss for each trade; auto-loss if admin doesn't decide before expiry
+  - Real-time animated demo candlestick chart on waiting screen (adds new candles every 800ms, green candles = win direction, red candles = loss direction)
+  - Static demo candlestick chart on result screen showing win/loss direction
+  - Admin decides win/loss for each trade with ability to set custom win/loss % per trade
+  - Minimum bet amount configurable from admin Trade Settings panel
+  - Auto-loss if admin doesn't decide before expiry
   - Server-side 5s interval auto-expires trades
   - Countdown timer with circular progress indicator on user side
-  - Admin sees pending trades with Win/Loss buttons, 5s auto-refresh
+  - Admin sees pending trades with notification badge (auto-dismisses on viewing trades tab)
+  - Admin sees pending trades with Win/Loss buttons, 5s auto-refresh without page reload
 
 ## Database Schema
 
@@ -53,6 +57,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - **wallet_change_logs**: id, coinName, oldAddress, newAddress, changedAt
 - **messages**: id, senderId, receiverId, content, isRead, createdAt
 - **trades**: id, userId, tradeType (buy/sell), coinName, duration, profitPercent, betAmount (18,8), status (pending/win/loss), adminDecision (win/loss), resultAmount (18,8), expiresAt, createdAt, resolvedAt
+- **platform_settings**: id, key (unique), value — stores global config like min_bet_amount
 
 ## Project Structure
 

@@ -1,7 +1,7 @@
 import { eq, and, or, desc, sql, lt } from "drizzle-orm";
 import { db } from "./db";
-import { users, wallets, walletChangeLogs, messages, trades, userBalances, transferLogs } from "@shared/schema";
-import type { User, Wallet, WalletChangeLog, InsertUser, Message, Trade, UserBalance, TransferLog } from "@shared/schema";
+import { users, wallets, walletChangeLogs, messages, trades, userBalances, transferLogs, platformSettings } from "@shared/schema";
+import type { User, Wallet, WalletChangeLog, InsertUser, Message, Trade, UserBalance, TransferLog, PlatformSetting } from "@shared/schema";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -43,8 +43,13 @@ export interface IStorage {
   getActiveTradeForUser(userId: number): Promise<Trade | undefined>;
   getPendingTradesForAdmin(): Promise<Trade[]>;
   decideTrade(tradeId: number, decision: string): Promise<Trade>;
+  updateTradeProfitPercent(tradeId: number, profitPercent: number): Promise<void>;
   resolveTrade(tradeId: number, status: string, resultAmount: string): Promise<Trade>;
   autoExpireTrades(): Promise<Trade[]>;
+
+  getPlatformSetting(key: string): Promise<string | undefined>;
+  setPlatformSetting(key: string, value: string): Promise<void>;
+  getUnreadCountForUser(userId: number): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -264,6 +269,10 @@ export class DatabaseStorage implements IStorage {
     return trade;
   }
 
+  async updateTradeProfitPercent(tradeId: number, profitPercent: number): Promise<void> {
+    await db.update(trades).set({ profitPercent }).where(eq(trades.id, tradeId));
+  }
+
   async resolveTrade(tradeId: number, status: string, resultAmount: string): Promise<Trade> {
     const [trade] = await db.update(trades).set({ status, resultAmount, resolvedAt: new Date() }).where(eq(trades.id, tradeId)).returning();
     return trade;
@@ -272,6 +281,29 @@ export class DatabaseStorage implements IStorage {
   async autoExpireTrades(): Promise<Trade[]> {
     const expired = await db.select().from(trades).where(and(eq(trades.status, "pending"), lt(trades.expiresAt, new Date())));
     return expired;
+  }
+
+  async getPlatformSetting(key: string): Promise<string | undefined> {
+    const [setting] = await db.select().from(platformSettings).where(eq(platformSettings.key, key));
+    return setting?.value;
+  }
+
+  async setPlatformSetting(key: string, value: string): Promise<void> {
+    const existing = await this.getPlatformSetting(key);
+    if (existing !== undefined) {
+      await db.update(platformSettings).set({ value }).where(eq(platformSettings.key, key));
+    } else {
+      await db.insert(platformSettings).values({ key, value });
+    }
+  }
+
+  async getUnreadCountForUser(userId: number): Promise<number> {
+    const admin = await this.getAdminUser();
+    if (!admin) return 0;
+    const unread = await db.select().from(messages).where(
+      and(eq(messages.senderId, admin.id), eq(messages.receiverId, userId), eq(messages.isRead, false))
+    );
+    return unread.length;
   }
 }
 

@@ -75,6 +75,12 @@ export const trades = pgTable("trades", {
   resolvedAt: timestamp("resolved_at"),
 });
 
+export const platformSettings = pgTable("platform_settings", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -140,6 +146,12 @@ export const createTradeSchema = z.object({
 
 export const adminDecideTradeSchema = z.object({
   decision: z.enum(["win", "loss"]),
+  profitPercent: z.number().int().min(1).max(100).optional(),
+});
+
+export const updatePlatformSettingSchema = z.object({
+  key: z.string().min(1),
+  value: z.string().min(1),
 });
 
 export const transferSchema = z.object({
@@ -156,3 +168,4 @@ export type Message = typeof messages.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
 export type UserBalance = typeof userBalances.$inferSelect;
 export type TransferLog = typeof transferLogs.$inferSelect;
+export type PlatformSetting = typeof platformSettings.$inferSelect;

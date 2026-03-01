@@ -70,6 +70,22 @@ export default function DashboardPage() {
     queryKey: ["/api/wallets"],
   });
 
+  const { data: unreadData } = useQuery<{ count: number }>({
+    queryKey: ["/api/messages/unread-count"],
+    queryFn: async () => {
+      if (!token) return { count: 0 };
+      const res = await fetch("/api/messages/unread-count", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return { count: 0 };
+      return res.json();
+    },
+    enabled: !!user && user.role !== "admin",
+    refetchInterval: 5000,
+  });
+
+  const unreadCount = unreadData?.count || 0;
+
   useEffect(() => {
     if (authLoading) return;
     const hasToken = !!localStorage.getItem("token");
@@ -163,6 +179,7 @@ export default function DashboardPage() {
             isLoading={isLoading}
             onOpenChat={() => setChatOpen(true)}
             setActiveTab={setActiveTab}
+            unreadCount={unreadCount}
           />
         )}
         {activeTab === "market" && (
@@ -210,7 +227,10 @@ export default function DashboardPage() {
         <ChatDialog
           user={user}
           token={token!}
-          onClose={() => setChatOpen(false)}
+          onClose={() => {
+            setChatOpen(false);
+            queryClient.invalidateQueries({ queryKey: ["/api/messages/unread-count"] });
+          }}
         />
       )}
     </div>
@@ -223,12 +243,14 @@ function HomeTab({
   isLoading,
   onOpenChat,
   setActiveTab,
+  unreadCount,
 }: {
   user: any;
   wallets: WalletType[] | undefined;
   isLoading: boolean;
   onOpenChat: () => void;
   setActiveTab: (tab: Tab) => void;
+  unreadCount: number;
 }) {
   const [, setLocation] = useLocation();
 
@@ -246,6 +268,7 @@ function HomeTab({
       icon: Headphones,
       color: "#06B6D4",
       action: onOpenChat,
+      badge: unreadCount,
     },
   ];
 
@@ -308,18 +331,23 @@ function HomeTab({
         </div>
 
         <div className="grid grid-cols-3 gap-3">
-          {SERVICES_ROW2.map((svc) => (
+          {SERVICES_ROW2.map((svc: any) => (
             <button
               key={svc.label}
               onClick={svc.action}
-              className="flex flex-col items-center gap-2 py-4 rounded-xl bg-[#111d32] border border-white/5"
+              className="relative flex flex-col items-center gap-2 py-4 rounded-xl bg-[#111d32] border border-white/5"
               data-testid={`service-${svc.label.toLowerCase().replace(/\s+/g, "-")}`}
             >
               <div
-                className="w-10 h-10 rounded-full flex items-center justify-center"
+                className="relative w-10 h-10 rounded-full flex items-center justify-center"
                 style={{ backgroundColor: `${svc.color}15` }}
               >
                 <svc.icon className="w-5 h-5" style={{ color: svc.color }} />
+                {svc.badge > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-red-500 text-white text-[9px] font-bold px-1" data-testid="badge-unread-support">
+                    {svc.badge}
+                  </span>
+                )}
               </div>
               <span className="text-[11px] font-medium text-[#8899aa]">
                 {svc.label}
@@ -638,27 +666,23 @@ const DURATION_OPTIONS = [
 
 const COINS = ["BTC", "ETH", "USDT", "USDC", "DOGE"] as const;
 
-function generateDemoCandles(count: number, direction: "up" | "down") {
-  const candles: { o: number; h: number; l: number; c: number }[] = [];
-  let base = 100;
-  for (let i = 0; i < count; i++) {
-    const trend = direction === "up" ? 1 : -1;
+function DemoCandleChart({ direction, animate = false }: { direction: "up" | "down"; animate?: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const candlesRef = useRef<{ o: number; h: number; l: number; c: number }[]>([]);
+  const baseRef = useRef(100);
+
+  const generateOneCandle = (dir: "up" | "down", base: number) => {
+    const trend = dir === "up" ? 1 : -1;
     const drift = trend * (Math.random() * 3 + 0.5);
     const volatility = Math.random() * 4 + 1;
     const open = base;
     const close = base + drift;
     const high = Math.max(open, close) + Math.random() * volatility;
     const low = Math.min(open, close) - Math.random() * volatility;
-    candles.push({ o: open, h: high, l: low, c: close });
-    base = close;
-  }
-  return candles;
-}
+    return { o: open, h: high, l: low, c: close };
+  };
 
-function DemoCandleChart({ direction }: { direction: "up" | "down" }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
+  const drawCandles = (candles: { o: number; h: number; l: number; c: number }[]) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -672,13 +696,13 @@ function DemoCandleChart({ direction }: { direction: "up" | "down" }) {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    const candles = generateDemoCandles(20, direction);
+    if (candles.length === 0) return;
     const allValues = candles.flatMap((c) => [c.h, c.l]);
     const minVal = Math.min(...allValues);
     const maxVal = Math.max(...allValues);
     const range = maxVal - minVal || 1;
     const pad = 10;
-    const candleW = (w - pad * 2) / candles.length;
+    const candleW = (w - pad * 2) / Math.max(candles.length, 20);
 
     const yScale = (val: number) => pad + ((maxVal - val) / range) * (h - pad * 2);
 
@@ -700,7 +724,42 @@ function DemoCandleChart({ direction }: { direction: "up" | "down" }) {
       ctx.fillStyle = color;
       ctx.fillRect(x - candleW * 0.3, bodyTop, candleW * 0.6, bodyH);
     });
-  }, [direction]);
+  };
+
+  useEffect(() => {
+    if (!animate) {
+      const candles: { o: number; h: number; l: number; c: number }[] = [];
+      let base = 100;
+      for (let i = 0; i < 20; i++) {
+        const c = generateOneCandle(direction, base);
+        candles.push(c);
+        base = c.c;
+      }
+      drawCandles(candles);
+      return;
+    }
+
+    candlesRef.current = [];
+    baseRef.current = 100;
+    for (let i = 0; i < 5; i++) {
+      const c = generateOneCandle(direction, baseRef.current);
+      candlesRef.current.push(c);
+      baseRef.current = c.c;
+    }
+    drawCandles(candlesRef.current);
+
+    const interval = setInterval(() => {
+      const c = generateOneCandle(direction, baseRef.current);
+      candlesRef.current.push(c);
+      baseRef.current = c.c;
+      if (candlesRef.current.length > 30) {
+        candlesRef.current = candlesRef.current.slice(-30);
+      }
+      drawCandles(candlesRef.current);
+    }, 800);
+
+    return () => clearInterval(interval);
+  }, [direction, animate]);
 
   return <canvas ref={canvasRef} className="w-full h-32 rounded-lg" style={{ background: "#0a1628" }} data-testid="canvas-demo-candles" />;
 }
@@ -717,6 +776,11 @@ function TradeTab({ user, token }: { user: any; token: string }) {
   const [countdown, setCountdown] = useState(0);
   const [resultTrade, setResultTrade] = useState<Trade | null>(null);
   const { toast } = useToast();
+
+  const { data: minBetData } = useQuery<{ minBet: string }>({
+    queryKey: ["/api/settings/min-bet"],
+  });
+  const minBet = parseFloat(minBetData?.minBet || "1");
   const { updateUser } = useAuth();
 
   const getCoinBalance = (coin: string) => {
@@ -941,9 +1005,12 @@ function TradeTab({ user, token }: { user: any; token: string }) {
             data-testid="input-bet-amount"
           />
           <div className="flex items-center justify-between">
-            <p className="text-[10px] text-[#556677]">Available: {balance} {selectedCoin}</p>
+            <p className="text-[10px] text-[#556677]">Available: {balance} {selectedCoin} &bull; Min: {minBet}</p>
             {betVal > balance && (
               <p className="text-[10px] text-red-400 font-medium">Exceeds balance</p>
+            )}
+            {betVal > 0 && betVal < minBet && (
+              <p className="text-[10px] text-red-400 font-medium">Below minimum</p>
             )}
           </div>
         </div>
@@ -958,7 +1025,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
           </button>
           <button
             onClick={submitTrade}
-            disabled={!duration || !betAmount || betVal <= 0 || betVal > balance}
+            disabled={!duration || !betAmount || betVal <= 0 || betVal > balance || betVal < minBet}
             className={`flex-1 py-3 rounded-xl text-sm font-bold text-white disabled:opacity-40 ${
               isBuyType ? "bg-emerald-500" : "bg-red-500"
             }`}
@@ -988,7 +1055,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
           </p>
         </div>
 
-        <DemoCandleChart direction={isBuyType ? "up" : "down"} />
+        <DemoCandleChart direction={isBuyType ? "up" : "down"} animate={true} />
 
         <div className="flex flex-col items-center justify-center py-4">
           <div className="relative w-28 h-28">

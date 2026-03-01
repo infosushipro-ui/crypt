@@ -42,15 +42,16 @@ const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633" },
 };
 
-type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages" | "trades";
+type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages" | "trades" | "settings";
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "users", label: "Manage Users", icon: Users },
   { id: "messages", label: "Messages", icon: MessageSquare },
+  { id: "trades", label: "Manage Trades", icon: ArrowLeftRight },
+  { id: "settings", label: "Trade Settings", icon: DollarSign },
   { id: "username", label: "Change Username", icon: UserCog },
   { id: "password", label: "Change Password", icon: KeyRound },
-  { id: "trades", label: "Manage Trades", icon: ArrowLeftRight },
   { id: "wallets", label: "Manage Wallets", icon: Wallet },
   { id: "logs", label: "Change History", icon: History },
 ];
@@ -166,6 +167,24 @@ export default function AdminPage() {
 
   const totalUnread = conversations?.reduce((sum, c) => sum + c.unreadCount, 0) || 0;
 
+  const { data: pendingTrades } = useQuery<any[]>({
+    queryKey: ["/api/admin/trades"],
+    queryFn: async () => {
+      if (!token) return [];
+      const res = await fetch("/api/admin/trades", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!user && user.role === "admin",
+    refetchInterval: 5000,
+  });
+
+  const [tradesSeenCount, setTradesSeenCount] = useState(0);
+  const pendingTradeCount = pendingTrades?.length || 0;
+  const unseenTradeCount = Math.max(0, pendingTradeCount - tradesSeenCount);
+
   useEffect(() => {
     if (user && user.role !== "admin") setLocation("/dashboard");
   }, [user, setLocation]);
@@ -184,6 +203,9 @@ export default function AdminPage() {
   const handleNavClick = (tab: AdminTab) => {
     setActiveTab(tab);
     setSidebarOpen(false);
+    if (tab === "trades") {
+      setTradesSeenCount(pendingTradeCount);
+    }
   };
 
   return (
@@ -240,6 +262,11 @@ export default function AdminPage() {
                   {totalUnread}
                 </span>
               )}
+              {item.id === "trades" && unseenTradeCount > 0 && (
+                <span className="min-w-[20px] h-5 flex items-center justify-center rounded-full bg-amber-500 text-white text-[10px] font-bold px-1.5" data-testid="badge-trades-count">
+                  {unseenTradeCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -280,6 +307,7 @@ export default function AdminPage() {
           {activeTab === "password" && <PasswordTab token={token!} />}
           {activeTab === "wallets" && <WalletsTab token={token!} />}
           {activeTab === "trades" && <TradesTab token={token!} />}
+          {activeTab === "settings" && <TradeSettingsTab token={token!} />}
           {activeTab === "logs" && <LogsTab token={token!} />}
         </main>
       </div>
@@ -350,6 +378,7 @@ function UsersTab({ token }: { token: string }) {
       if (!res.ok) throw new Error("Failed to fetch users");
       return res.json();
     },
+    refetchInterval: 10000,
   });
 
   const balanceMutation = useMutation({
@@ -1087,8 +1116,110 @@ function WalletsTab({ token }: { token: string }) {
   );
 }
 
+function TradeSettingsTab({ token }: { token: string }) {
+  const { toast } = useToast();
+  const [minBet, setMinBet] = useState("");
+
+  const { data: settings, isLoading } = useQuery<{ min_bet_amount: string }>({
+    queryKey: ["/api/admin/settings"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/settings", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+  });
+
+  useEffect(() => {
+    if (settings) {
+      setMinBet(settings.min_bet_amount || "1");
+    }
+  }, [settings]);
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ key: "min_bet_amount", value: minBet }),
+      });
+      if (!res.ok) throw new Error("Failed to save");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/settings"] });
+      toast({ title: "Saved", description: "Minimum bet amount updated" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="py-6 space-y-4">
+        <h2 className="text-lg font-bold">Trade Settings</h2>
+        <Skeleton className="h-20 w-full rounded-xl bg-[#111d32]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-bold mb-1">Trade Settings</h2>
+        <p className="text-sm text-[#8899aa]">Configure global trade parameters.</p>
+      </div>
+
+      <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-4">
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">Minimum Bet Amount</Label>
+          <Input
+            type="text"
+            value={minBet}
+            onChange={(e) => setMinBet(e.target.value)}
+            placeholder="1"
+            className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-min-bet"
+          />
+          <p className="text-[10px] text-[#556677]">Users cannot place trades below this amount (applies to all coins).</p>
+        </div>
+        <Button
+          onClick={() => saveMutation.mutate()}
+          disabled={!minBet || saveMutation.isPending}
+          className="w-full bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+          data-testid="button-save-min-bet"
+        >
+          {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Settings"}
+        </Button>
+      </div>
+
+      <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-3">
+        <h3 className="text-sm font-medium text-[#8899aa]">Duration / Profit Mapping</h3>
+        <p className="text-[10px] text-[#556677]">Default profit percentages per duration. You can override per-trade when deciding win/loss.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            { seconds: 30, profit: 20 }, { seconds: 60, profit: 25 },
+            { seconds: 90, profit: 30 }, { seconds: 120, profit: 35 },
+            { seconds: 180, profit: 40 }, { seconds: 240, profit: 45 },
+            { seconds: 360, profit: 50 }, { seconds: 480, profit: 55 },
+          ].map((d) => (
+            <div key={d.seconds} className="flex items-center justify-between p-2 rounded-lg bg-[#0a1628] border border-white/5">
+              <span className="text-xs text-[#8899aa]">{d.seconds}s</span>
+              <span className="text-xs font-bold text-cyan-400">{d.profit}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function TradesTab({ token }: { token: string }) {
   const { toast } = useToast();
+  const [editProfitId, setEditProfitId] = useState<number | null>(null);
+  const [editProfitValue, setEditProfitValue] = useState("");
   const { data: trades, isLoading, refetch } = useQuery<(Trade & { username: string })[]>({
     queryKey: ["/api/admin/trades"],
     queryFn: async () => {
@@ -1102,11 +1233,11 @@ function TradesTab({ token }: { token: string }) {
   });
 
   const decideMutation = useMutation({
-    mutationFn: async ({ tradeId, decision }: { tradeId: number; decision: string }) => {
+    mutationFn: async ({ tradeId, decision, profitPercent }: { tradeId: number; decision: string; profitPercent?: number }) => {
       const res = await fetch(`/api/admin/trades/${tradeId}/decide`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, profitPercent }),
       });
       if (!res.ok) {
         const data = await res.json();
@@ -1116,6 +1247,8 @@ function TradesTab({ token }: { token: string }) {
     },
     onSuccess: () => {
       refetch();
+      setEditProfitId(null);
+      setEditProfitValue("");
       toast({ title: "Decision saved" });
     },
     onError: (err: any) => {
@@ -1200,23 +1333,58 @@ function TradesTab({ token }: { token: string }) {
                     Decision: {trade.adminDecision === "win" ? "WIN" : "LOSS"}
                   </div>
                 ) : (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => decideMutation.mutate({ tradeId: trade.id, decision: "win" })}
-                      disabled={decideMutation.isPending}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 text-white text-xs font-bold disabled:opacity-50"
-                      data-testid={`button-win-${trade.id}`}
-                    >
-                      <Check className="w-3.5 h-3.5" /> Win
-                    </button>
-                    <button
-                      onClick={() => decideMutation.mutate({ tradeId: trade.id, decision: "loss" })}
-                      disabled={decideMutation.isPending}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold disabled:opacity-50"
-                      data-testid={`button-loss-${trade.id}`}
-                    >
-                      <XCircle className="w-3.5 h-3.5" /> Loss
-                    </button>
+                  <div className="space-y-2">
+                    {editProfitId === trade.id ? (
+                      <div className="flex items-center gap-2">
+                        <Label className="text-[10px] text-[#8899aa] shrink-0">Win/Loss %</Label>
+                        <Input
+                          type="number"
+                          value={editProfitValue}
+                          onChange={(e) => setEditProfitValue(e.target.value)}
+                          placeholder={String(trade.profitPercent)}
+                          className="bg-[#0a1628] border-white/10 text-white h-8 text-xs"
+                          data-testid={`input-profit-${trade.id}`}
+                        />
+                        <button
+                          onClick={() => { setEditProfitId(null); setEditProfitValue(""); }}
+                          className="text-[10px] text-[#8899aa] shrink-0"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => { setEditProfitId(trade.id); setEditProfitValue(String(trade.profitPercent)); }}
+                        className="w-full text-[10px] text-cyan-400 text-center py-1"
+                        data-testid={`button-edit-profit-${trade.id}`}
+                      >
+                        Set Win/Loss %: {trade.profitPercent}% (tap to change)
+                      </button>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          const pp = editProfitId === trade.id && editProfitValue ? parseInt(editProfitValue) : undefined;
+                          decideMutation.mutate({ tradeId: trade.id, decision: "win", profitPercent: pp });
+                        }}
+                        disabled={decideMutation.isPending}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 text-white text-xs font-bold disabled:opacity-50"
+                        data-testid={`button-win-${trade.id}`}
+                      >
+                        <Check className="w-3.5 h-3.5" /> Win
+                      </button>
+                      <button
+                        onClick={() => {
+                          const pp = editProfitId === trade.id && editProfitValue ? parseInt(editProfitValue) : undefined;
+                          decideMutation.mutate({ tradeId: trade.id, decision: "loss", profitPercent: pp });
+                        }}
+                        disabled={decideMutation.isPending}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold disabled:opacity-50"
+                        data-testid={`button-loss-${trade.id}`}
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Loss
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
