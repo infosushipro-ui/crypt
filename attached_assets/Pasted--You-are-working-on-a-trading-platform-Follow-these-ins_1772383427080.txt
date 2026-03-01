@@ -1,0 +1,44 @@
+
+
+> You are working on a trading platform. Follow these instructions **exactly** and do **not change anything else** outside the scope below.
+
+
+**1. Demo Real-Time Trading Chart (Trade Section)**
+
+* In the Trade section, when a client starts a trade, show a **demo real-time candle chart** similar to the Market section.
+* This chart is **controlled by random values**, but the movement must be **decided by the control logic or admin panel**.
+* **Do not replace or alter the real Market chart** or any other chart elsewhere. This is a temporary demo only.
+
+**2. Real-Time Updates (Admin Section)**
+
+* In **Manage Trade**: Show active bets/trades **automatically** without page refresh.
+* Add a **notification badge** showing the number of ongoing trades.
+* When the admin clicks to view/manage trades, the notification **disappears**.
+* **Do not refresh the entire page**; implement real-time updates (WebSocket, polling, or similar).
+
+**3. Real-Time Messages**
+
+* In **Admin → Messages**: Show new messages **automatically** without page refresh.
+* In **Client → Customer Support**: Show number of **unread messages** as a badge on the support icon **without page refresh**.
+* **Do not alter existing chat or message logic**, only make these updates real-time.
+
+**4. Trade Calculation Logic**
+
+* If a client has $100 and places a trade of $20:
+
+  * Apply **profit/loss only to the bet amount** ($20), not the entire wallet.
+  * Admin must be able to **set win/loss percentage** for each trade.
+  * Set a **minimum bet amount** from Admin panel; trades below this cannot be placed.
+* **Do not reset or affect wallet balances outside this trade calculation**.
+
+**5. Wallet/Balance Updates**
+
+* Any changes in balance due to **trading, swapping, or other activities** must **update automatically on admin side**.
+* **Do not interfere with other balance calculations** elsewhere.
+
+**General Rules**
+
+* Only implement what is described above.
+* Do **not break, remove, or modify** other features, pages, or components.
+* Keep all existing functionality intact unless explicitly instructed.
+
