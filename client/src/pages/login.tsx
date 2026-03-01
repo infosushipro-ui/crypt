@@ -32,12 +32,13 @@ export default function LoginPage() {
         return;
       }
 
-      login(data.token, data.user);
       if (data.user.role === "admin") {
-        setLocation("/admin");
-      } else {
-        setLocation("/dashboard");
+        toast({ title: "Access Denied", description: "Admin accounts cannot log in here. Use the admin panel.", variant: "destructive" });
+        return;
       }
+
+      login(data.token, data.user);
+      setLocation("/dashboard");
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
     } finally {

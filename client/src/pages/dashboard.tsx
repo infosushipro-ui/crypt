@@ -68,10 +68,13 @@ export default function DashboardPage() {
   });
 
   useEffect(() => {
-    if (!authLoading && !user) setLocation("/login");
+    if (authLoading) return;
+    const hasToken = !!localStorage.getItem("token");
+    if (!user && !hasToken) setLocation("/login");
+    if (user && user.role === "admin") setLocation("/admin");
   }, [user, authLoading, setLocation]);
 
-  if (authLoading || !user) return null;
+  if (authLoading || !user || user.role === "admin") return null;
 
   return (
     <div className="min-h-screen bg-[#0a1628] text-white flex flex-col">

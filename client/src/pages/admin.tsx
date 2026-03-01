@@ -158,6 +158,12 @@ export default function AdminPage() {
 
   const totalUnread = conversations?.reduce((sum, c) => sum + c.unreadCount, 0) || 0;
 
+  useEffect(() => {
+    if (user && user.role !== "admin") setLocation("/dashboard");
+  }, [user, setLocation]);
+
+  if (user && user.role !== "admin") return null;
+
   if (!user || user.role !== "admin") {
     return <AdminLoginForm />;
   }
