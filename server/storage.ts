@@ -148,20 +148,36 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateWallet(coinName: string, walletAddress: string, networks: string[]): Promise<Wallet> {
-    const [wallet] = await db
-      .update(wallets)
-      .set({ walletAddress, networks, updatedAt: new Date() })
-      .where(eq(wallets.coinName, coinName))
-      .returning();
-    return wallet;
+    try {
+      const [wallet] = await db
+        .update(wallets)
+        .set({ walletAddress, networks, updatedAt: new Date() })
+        .where(eq(wallets.coinName, coinName))
+        .returning();
+      return wallet;
+    } catch (err: any) {
+      if (err.message && err.message.includes("invalid input syntax")) {
+        const [wallet] = await db.execute(sql`UPDATE wallets SET wallet_address = ${walletAddress}, networks = ${JSON.stringify(networks)}::jsonb, updated_at = NOW() WHERE coin_name = ${coinName} RETURNING *`);
+        return wallet as unknown as Wallet;
+      }
+      throw err;
+    }
   }
 
   async createWallet(coinName: string, walletAddress: string, networks: string[]): Promise<Wallet> {
-    const [wallet] = await db
-      .insert(wallets)
-      .values({ coinName, walletAddress, networks })
-      .returning();
-    return wallet;
+    try {
+      const [wallet] = await db
+        .insert(wallets)
+        .values({ coinName, walletAddress, networks })
+        .returning();
+      return wallet;
+    } catch (err: any) {
+      if (err.message && err.message.includes("invalid input syntax")) {
+        const [wallet] = await db.execute(sql`INSERT INTO wallets (coin_name, wallet_address, networks) VALUES (${coinName}, ${walletAddress}, ${JSON.stringify(networks)}::jsonb) RETURNING *`);
+        return wallet as unknown as Wallet;
+      }
+      throw err;
+    }
   }
 
   async getWalletChangeLogs(): Promise<WalletChangeLog[]> {
