@@ -30,6 +30,14 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
   - Manage wallets: edit address + free-text network input (add/remove any network name)
   - View wallet change history
 - Forgot password with token-based reset
+- Trade/betting game system:
+  - Users choose Buy More or Sell Less prediction
+  - 8 duration options: 30s(20%), 60s(25%), 90s(30%), 120s(35%), 180s(40%), 240s(45%), 360s(50%), 480s(55%)
+  - Balance deducted when placing trade; returned + profit on win, lost on loss
+  - Admin decides win/loss for each trade; auto-loss if admin doesn't decide before expiry
+  - Server-side 5s interval auto-expires trades
+  - Countdown timer with circular progress indicator on user side
+  - Admin sees pending trades with Win/Loss buttons, 5s auto-refresh
 
 ## Database Schema
 
@@ -37,6 +45,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - **wallets**: id, coinName, walletAddress, networks (text array), updatedAt
 - **wallet_change_logs**: id, coinName, oldAddress, newAddress, changedAt
 - **messages**: id, senderId, receiverId, content, isRead, createdAt
+- **trades**: id, userId, tradeType (buy/sell), duration, profitPercent, betAmount, status (pending/win/loss), adminDecision (win/loss), resultAmount, expiresAt, createdAt, resolvedAt
 
 ## Project Structure
 
@@ -86,6 +95,10 @@ shared/
 - PUT /api/admin/users/balance (admin only - set user balance)
 - POST /api/messages/send, GET /api/messages/my-conversation
 - GET /api/messages/conversation/:userId, GET /api/admin/conversations
+- POST /api/trades (create trade - deducts balance)
+- GET /api/trades/active (get user's current/latest trade)
+- GET /api/admin/trades (admin - list pending trades)
+- PUT /api/admin/trades/:id/decide (admin - set win/loss decision)
 
 ## Admin Credentials (seeded)
 - Email: admin@cryptoapp.com

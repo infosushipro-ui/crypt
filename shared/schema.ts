@@ -40,6 +40,21 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const trades = pgTable("trades", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  tradeType: text("trade_type").notNull(),
+  duration: integer("duration").notNull(),
+  profitPercent: integer("profit_percent").notNull(),
+  betAmount: numeric("bet_amount", { precision: 12, scale: 2 }).notNull(),
+  status: text("status").notNull().default("pending"),
+  adminDecision: text("admin_decision"),
+  resultAmount: numeric("result_amount", { precision: 12, scale: 2 }),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  resolvedAt: timestamp("resolved_at"),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -95,8 +110,19 @@ export const updateBalanceSchema = z.object({
   balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid amount format"),
 });
 
+export const createTradeSchema = z.object({
+  tradeType: z.enum(["buy", "sell"]),
+  duration: z.number().int().refine((v) => [30, 60, 90, 120, 180, 240, 360, 480].includes(v), "Invalid duration"),
+  betAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid amount format"),
+});
+
+export const adminDecideTradeSchema = z.object({
+  decision: z.enum(["win", "loss"]),
+});
+
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Wallet = typeof wallets.$inferSelect;
 export type WalletChangeLog = typeof walletChangeLogs.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type Trade = typeof trades.$inferSelect;

@@ -25,10 +25,14 @@ import {
   ArrowLeft,
   Users,
   DollarSign,
+  ArrowLeftRight,
+  TrendingUp,
+  Check,
+  XCircle,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType, WalletChangeLog, Message } from "@shared/schema";
+import type { Wallet as WalletType, WalletChangeLog, Message, Trade } from "@shared/schema";
 
 const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A" },
@@ -38,7 +42,7 @@ const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633" },
 };
 
-type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages";
+type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages" | "trades";
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -46,6 +50,7 @@ const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "username", label: "Change Username", icon: UserCog },
   { id: "password", label: "Change Password", icon: KeyRound },
+  { id: "trades", label: "Manage Trades", icon: ArrowLeftRight },
   { id: "wallets", label: "Manage Wallets", icon: Wallet },
   { id: "logs", label: "Change History", icon: History },
 ];
@@ -274,6 +279,7 @@ export default function AdminPage() {
           {activeTab === "username" && <UsernameTab token={token!} updateUser={updateUser} user={user} />}
           {activeTab === "password" && <PasswordTab token={token!} />}
           {activeTab === "wallets" && <WalletsTab token={token!} />}
+          {activeTab === "trades" && <TradesTab token={token!} />}
           {activeTab === "logs" && <LogsTab token={token!} />}
         </main>
       </div>
@@ -1023,6 +1029,147 @@ function WalletsTab({ token }: { token: string }) {
                         </span>
                       ))}
                     </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TradesTab({ token }: { token: string }) {
+  const { toast } = useToast();
+  const { data: trades, isLoading, refetch } = useQuery<(Trade & { username: string })[]>({
+    queryKey: ["/api/admin/trades"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/trades", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to fetch trades");
+      return res.json();
+    },
+    refetchInterval: 5000,
+  });
+
+  const decideMutation = useMutation({
+    mutationFn: async ({ tradeId, decision }: { tradeId: number; decision: string }) => {
+      const res = await fetch(`/api/admin/trades/${tradeId}/decide`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ decision }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message);
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      refetch();
+      toast({ title: "Decision saved" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="py-6 space-y-4">
+        <h2 className="text-lg font-bold">Manage Trades</h2>
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-28 w-full rounded-xl bg-[#111d32]" />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="py-6 space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-bold">Manage Trades</h2>
+        <Badge variant="outline" className="border-cyan-500/30 text-cyan-400" data-testid="badge-pending-count">
+          {trades?.length || 0} pending
+        </Badge>
+      </div>
+
+      {(!trades || trades.length === 0) ? (
+        <div className="flex flex-col items-center justify-center py-16">
+          <div className="w-16 h-16 rounded-full bg-cyan-500/10 flex items-center justify-center mb-4">
+            <ArrowLeftRight className="w-8 h-8 text-cyan-400" />
+          </div>
+          <p className="text-sm text-[#8899aa] text-center">No pending trades at the moment.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {trades.map((trade) => {
+            const isBuy = trade.tradeType === "buy";
+            const expiresAt = new Date(trade.expiresAt);
+            const now = new Date();
+            const remaining = Math.max(0, Math.ceil((expiresAt.getTime() - now.getTime()) / 1000));
+            const bet = parseFloat(trade.betAmount);
+            const potentialResult = (bet * trade.profitPercent) / 100;
+
+            return (
+              <div
+                key={trade.id}
+                className="p-4 rounded-xl bg-[#111d32] border border-white/5 space-y-3"
+                data-testid={`card-trade-${trade.id}`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isBuy ? "bg-emerald-500/20" : "bg-red-500/20"}`}>
+                      <TrendingUp className={`w-4 h-4 ${isBuy ? "text-emerald-400" : "text-red-400 rotate-180"}`} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold">{trade.username}</p>
+                      <p className={`text-[10px] font-medium ${isBuy ? "text-emerald-400" : "text-red-400"}`}>
+                        {isBuy ? "Buy More" : "Sell Less"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-bold">${bet.toFixed(2)}</p>
+                    <p className="text-[10px] text-[#8899aa]">{trade.duration}s &bull; {trade.profitPercent}%</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="text-[#8899aa]">
+                    Win: <span className="text-emerald-400">+${potentialResult.toFixed(2)}</span> &bull; Loss: <span className="text-red-400">-${potentialResult.toFixed(2)}</span>
+                  </span>
+                  <span className={`font-bold ${remaining > 10 ? "text-amber-400" : "text-red-400"}`}>
+                    {remaining > 0 ? `${remaining}s left` : "Expired"}
+                  </span>
+                </div>
+
+                {trade.adminDecision ? (
+                  <div className={`text-center py-2 rounded-lg text-xs font-bold ${
+                    trade.adminDecision === "win" ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"
+                  }`}>
+                    Decision: {trade.adminDecision === "win" ? "WIN" : "LOSS"}
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => decideMutation.mutate({ tradeId: trade.id, decision: "win" })}
+                      disabled={decideMutation.isPending}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500 text-white text-xs font-bold disabled:opacity-50"
+                      data-testid={`button-win-${trade.id}`}
+                    >
+                      <Check className="w-3.5 h-3.5" /> Win
+                    </button>
+                    <button
+                      onClick={() => decideMutation.mutate({ tradeId: trade.id, decision: "loss" })}
+                      disabled={decideMutation.isPending}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold disabled:opacity-50"
+                      data-testid={`button-loss-${trade.id}`}
+                    >
+                      <XCircle className="w-3.5 h-3.5" /> Loss
+                    </button>
                   </div>
                 )}
               </div>

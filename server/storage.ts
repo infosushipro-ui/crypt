@@ -1,7 +1,7 @@
-import { eq, and, or, desc, sql } from "drizzle-orm";
+import { eq, and, or, desc, sql, lt } from "drizzle-orm";
 import { db } from "./db";
-import { users, wallets, walletChangeLogs, messages } from "@shared/schema";
-import type { User, Wallet, WalletChangeLog, InsertUser, Message } from "@shared/schema";
+import { users, wallets, walletChangeLogs, messages, trades } from "@shared/schema";
+import type { User, Wallet, WalletChangeLog, InsertUser, Message, Trade } from "@shared/schema";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -31,6 +31,14 @@ export interface IStorage {
   getUserConversationsForAdmin(adminId: number): Promise<{ userId: number; username: string; unreadCount: number; lastMessage: string; lastMessageAt: Date | null }[]>;
   markMessagesAsRead(senderId: number, receiverId: number): Promise<void>;
   getAllUsers(): Promise<User[]>;
+
+  createTrade(userId: number, tradeType: string, duration: number, profitPercent: number, betAmount: string, expiresAt: Date): Promise<Trade>;
+  getTradeById(id: number): Promise<Trade | undefined>;
+  getActiveTradeForUser(userId: number): Promise<Trade | undefined>;
+  getPendingTradesForAdmin(): Promise<Trade[]>;
+  decideTrade(tradeId: number, decision: string): Promise<Trade>;
+  resolveTrade(tradeId: number, status: string, resultAmount: string): Promise<Trade>;
+  autoExpireTrades(): Promise<Trade[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -188,6 +196,40 @@ export class DatabaseStorage implements IStorage {
 
   async getAllUsers(): Promise<User[]> {
     return db.select().from(users);
+  }
+
+  async createTrade(userId: number, tradeType: string, duration: number, profitPercent: number, betAmount: string, expiresAt: Date): Promise<Trade> {
+    const [trade] = await db.insert(trades).values({ userId, tradeType, duration, profitPercent, betAmount, expiresAt }).returning();
+    return trade;
+  }
+
+  async getTradeById(id: number): Promise<Trade | undefined> {
+    const [trade] = await db.select().from(trades).where(eq(trades.id, id));
+    return trade;
+  }
+
+  async getActiveTradeForUser(userId: number): Promise<Trade | undefined> {
+    const [trade] = await db.select().from(trades).where(eq(trades.userId, userId)).orderBy(desc(trades.createdAt)).limit(1);
+    return trade;
+  }
+
+  async getPendingTradesForAdmin(): Promise<Trade[]> {
+    return db.select().from(trades).where(eq(trades.status, "pending")).orderBy(desc(trades.createdAt));
+  }
+
+  async decideTrade(tradeId: number, decision: string): Promise<Trade> {
+    const [trade] = await db.update(trades).set({ adminDecision: decision }).where(eq(trades.id, tradeId)).returning();
+    return trade;
+  }
+
+  async resolveTrade(tradeId: number, status: string, resultAmount: string): Promise<Trade> {
+    const [trade] = await db.update(trades).set({ status, resultAmount, resolvedAt: new Date() }).where(eq(trades.id, tradeId)).returning();
+    return trade;
+  }
+
+  async autoExpireTrades(): Promise<Trade[]> {
+    const expired = await db.select().from(trades).where(and(eq(trades.status, "pending"), lt(trades.expiresAt, new Date())));
+    return expired;
   }
 }
 

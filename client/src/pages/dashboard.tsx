@@ -32,10 +32,11 @@ import {
   Mail,
   Loader2,
   ChevronDown,
+  DollarSign,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType, Message } from "@shared/schema";
+import type { Wallet as WalletType, Message, Trade } from "@shared/schema";
 
 const COIN_META: Record<string, { icon: any; color: string; label: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A", label: "Bitcoin" },
@@ -163,7 +164,7 @@ export default function DashboardPage() {
         {activeTab === "market" && (
           <MarketTab wallets={wallets} isLoading={isLoading} />
         )}
-        {activeTab === "trade" && <TradeTab />}
+        {activeTab === "trade" && <TradeTab user={user} token={token!} />}
         {activeTab === "asset" && <AssetTab user={user} logout={logout} />}
       </main>
 
@@ -603,20 +604,368 @@ function CoinChartView({ coin, onBack }: { coin: string; onBack: () => void }) {
   );
 }
 
-function TradeTab() {
-  return (
-    <div className="py-6 space-y-4">
-      <h2 className="text-lg font-bold">Trade</h2>
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="w-16 h-16 rounded-full bg-cyan-500/10 flex items-center justify-center mb-4">
-          <ArrowLeftRight className="w-8 h-8 text-cyan-400" />
+const DURATION_OPTIONS = [
+  { seconds: 30, profit: 20 },
+  { seconds: 60, profit: 25 },
+  { seconds: 90, profit: 30 },
+  { seconds: 120, profit: 35 },
+  { seconds: 180, profit: 40 },
+  { seconds: 240, profit: 45 },
+  { seconds: 360, profit: 50 },
+  { seconds: 480, profit: 55 },
+];
+
+type TradeStep = "choose" | "configure" | "waiting" | "result";
+
+function TradeTab({ user, token }: { user: any; token: string }) {
+  const [step, setStep] = useState<TradeStep>("choose");
+  const [tradeType, setTradeType] = useState<"buy" | "sell" | null>(null);
+  const [duration, setDuration] = useState<number | null>(null);
+  const [betAmount, setBetAmount] = useState("");
+  const [activeTrade, setActiveTrade] = useState<Trade | null>(null);
+  const [countdown, setCountdown] = useState(0);
+  const [resultTrade, setResultTrade] = useState<Trade | null>(null);
+  const { toast } = useToast();
+  const { updateUser } = useAuth();
+
+  useEffect(() => {
+    const checkActive = async () => {
+      try {
+        const res = await fetch("/api/trades/active", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (data && data.status === "pending") {
+          setActiveTrade(data);
+          setStep("waiting");
+        } else if (data && (data.status === "win" || data.status === "loss")) {
+          setResultTrade(data);
+          setStep("result");
+        }
+      } catch {}
+    };
+    checkActive();
+  }, [token]);
+
+  useEffect(() => {
+    if (step !== "waiting" || !activeTrade) return;
+
+    const interval = setInterval(async () => {
+      const expiresAt = new Date(activeTrade.expiresAt).getTime();
+      const now = Date.now();
+      const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+      setCountdown(remaining);
+
+      if (remaining <= 0) {
+        clearInterval(interval);
+        try {
+          const res = await fetch("/api/trades/active", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await res.json();
+          if (data && (data.status === "win" || data.status === "loss")) {
+            setResultTrade(data);
+            setStep("result");
+            setActiveTrade(null);
+            const meRes = await fetch("/api/auth/me", {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const meData = await meRes.json();
+            if (meData && meData.id) updateUser(meData);
+          }
+        } catch {}
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [step, activeTrade, token, updateUser]);
+
+  const submitTrade = async () => {
+    if (!tradeType || !duration || !betAmount) return;
+
+    const bet = parseFloat(betAmount);
+    const balance = parseFloat(user.balance || "0");
+    if (bet <= 0) {
+      toast({ title: "Error", description: "Enter a valid amount", variant: "destructive" });
+      return;
+    }
+    if (bet > balance) {
+      toast({ title: "Insufficient Balance", description: `Your balance is $${balance.toFixed(2)}. You cannot bet more than this.`, variant: "destructive" });
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/trades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ tradeType, duration, betAmount }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Error", description: data.message, variant: "destructive" });
+        return;
+      }
+      setActiveTrade(data);
+      setCountdown(duration);
+      setStep("waiting");
+    } catch {
+      toast({ title: "Error", description: "Failed to place trade", variant: "destructive" });
+    }
+  };
+
+  const resetTrade = () => {
+    setStep("choose");
+    setTradeType(null);
+    setDuration(null);
+    setBetAmount("");
+    setActiveTrade(null);
+    setResultTrade(null);
+  };
+
+  if (step === "choose") {
+    return (
+      <div className="py-6 space-y-6">
+        <div>
+          <h2 className="text-lg font-bold mb-1">Trade</h2>
+          <p className="text-sm text-[#8899aa]">Choose your prediction to start trading.</p>
         </div>
-        <p className="text-sm text-[#8899aa] text-center max-w-[200px]">
-          Trading features coming soon. Stay tuned for updates.
-        </p>
+
+        <div className="grid grid-cols-2 gap-4 pt-4">
+          <button
+            onClick={() => { setTradeType("buy"); setStep("configure"); }}
+            className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-emerald-500/10 border-2 border-emerald-500/30 transition-all hover:border-emerald-500/60"
+            data-testid="button-buy-more"
+          >
+            <div className="w-14 h-14 rounded-full bg-emerald-500/20 flex items-center justify-center">
+              <TrendingUp className="w-7 h-7 text-emerald-400" />
+            </div>
+            <span className="text-base font-bold text-emerald-400">Buy More</span>
+            <span className="text-[10px] text-[#8899aa]">Predict price goes up</span>
+          </button>
+
+          <button
+            onClick={() => { setTradeType("sell"); setStep("configure"); }}
+            className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-red-500/10 border-2 border-red-500/30 transition-all hover:border-red-500/60"
+            data-testid="button-sell-less"
+          >
+            <div className="w-14 h-14 rounded-full bg-red-500/20 flex items-center justify-center">
+              <TrendingUp className="w-7 h-7 text-red-400 rotate-180" />
+            </div>
+            <span className="text-base font-bold text-red-400">Sell Less</span>
+            <span className="text-[10px] text-[#8899aa]">Predict price goes down</span>
+          </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  }
+
+  if (step === "configure") {
+    const selectedProfit = DURATION_OPTIONS.find((d) => d.seconds === duration)?.profit;
+    const balance = parseFloat(user.balance || "0");
+    const betVal = parseFloat(betAmount) || 0;
+    const isBuyType = tradeType === "buy";
+
+    return (
+      <div className="py-6 space-y-5">
+        <div className="flex items-center gap-3">
+          <button onClick={() => { setStep("choose"); setDuration(null); setBetAmount(""); }} className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-trade-back">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h2 className="text-lg font-bold">
+              {isBuyType ? <span className="text-emerald-400">Buy More</span> : <span className="text-red-400">Sell Less</span>}
+            </h2>
+            <p className="text-xs text-[#8899aa]">Select duration and enter amount</p>
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs text-[#8899aa] font-medium mb-3">Select Duration</p>
+          <div className="grid grid-cols-4 gap-2">
+            {DURATION_OPTIONS.map((opt) => (
+              <button
+                key={opt.seconds}
+                onClick={() => setDuration(opt.seconds)}
+                className={`flex flex-col items-center gap-1 py-3 px-1 rounded-xl border text-center transition-colors ${
+                  duration === opt.seconds
+                    ? isBuyType
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                      : "bg-red-500/10 border-red-500/30 text-red-400"
+                    : "bg-[#111d32] border-white/5 text-[#8899aa]"
+                }`}
+                data-testid={`button-duration-${opt.seconds}`}
+              >
+                <span className="text-sm font-bold">{opt.seconds}s</span>
+                <span className="text-[10px]">{opt.profit}%</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {selectedProfit && (
+          <div className={`rounded-xl p-3 text-xs ${isBuyType ? "bg-emerald-500/5 border border-emerald-500/10 text-emerald-400" : "bg-red-500/5 border border-red-500/10 text-red-400"}`}>
+            Win: +{selectedProfit}% profit &bull; Loss: -{selectedProfit}% deducted
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">Bet Amount (USD)</Label>
+          <div className="relative">
+            <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#556677]" />
+            <Input
+              type="number"
+              value={betAmount}
+              onChange={(e) => setBetAmount(e.target.value)}
+              placeholder="0.00"
+              className="pl-8 bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+              data-testid="input-bet-amount"
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] text-[#556677]">Available: ${balance.toFixed(2)}</p>
+            {betVal > balance && (
+              <p className="text-[10px] text-red-400 font-medium">Exceeds balance</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button
+            onClick={() => { setStep("choose"); setDuration(null); setBetAmount(""); }}
+            className="flex-1 py-3 rounded-xl border border-white/10 text-sm font-medium text-[#8899aa]"
+            data-testid="button-trade-cancel"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={submitTrade}
+            disabled={!duration || !betAmount || betVal <= 0 || betVal > balance}
+            className={`flex-1 py-3 rounded-xl text-sm font-bold text-white disabled:opacity-40 ${
+              isBuyType ? "bg-emerald-500" : "bg-red-500"
+            }`}
+            data-testid="button-trade-submit"
+          >
+            Submit
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "waiting" && activeTrade) {
+    const totalDuration = activeTrade.duration;
+    const progress = Math.max(0, Math.min(100, ((totalDuration - countdown) / totalDuration) * 100));
+    const isBuyType = activeTrade.tradeType === "buy";
+    const minutes = Math.floor(countdown / 60);
+    const seconds = countdown % 60;
+
+    return (
+      <div className="py-6 space-y-6">
+        <div className="text-center">
+          <h2 className="text-lg font-bold mb-1">Trade In Progress</h2>
+          <p className="text-xs text-[#8899aa]">
+            {isBuyType ? "Buy More" : "Sell Less"} &bull; ${parseFloat(activeTrade.betAmount).toFixed(2)} &bull; {activeTrade.duration}s
+          </p>
+        </div>
+
+        <div className="flex flex-col items-center justify-center py-8">
+          <div className="relative w-36 h-36">
+            <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="#111d32" strokeWidth="8" />
+              <circle
+                cx="60" cy="60" r="52" fill="none"
+                stroke={isBuyType ? "#10B981" : "#EF4444"}
+                strokeWidth="8"
+                strokeDasharray={`${2 * Math.PI * 52}`}
+                strokeDashoffset={`${2 * Math.PI * 52 * (1 - progress / 100)}`}
+                strokeLinecap="round"
+                className="transition-all duration-1000"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-3xl font-bold tabular-nums" data-testid="text-countdown">
+                {minutes}:{seconds.toString().padStart(2, "0")}
+              </span>
+              <span className="text-[10px] text-[#8899aa]">remaining</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Type</span>
+            <span className={`text-xs font-bold ${isBuyType ? "text-emerald-400" : "text-red-400"}`}>
+              {isBuyType ? "Buy More" : "Sell Less"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Bet Amount</span>
+            <span className="text-xs font-bold text-white">${parseFloat(activeTrade.betAmount).toFixed(2)}</span>
+          </div>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Win/Loss %</span>
+            <span className="text-xs font-bold text-cyan-400">{activeTrade.profitPercent}%</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-500/5 border border-amber-500/10">
+          <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
+          <p className="text-[10px] text-[#8899aa]">Waiting for result... Do not leave this page.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "result" && resultTrade) {
+    const isWin = resultTrade.status === "win";
+    const amount = Math.abs(parseFloat(resultTrade.resultAmount || "0"));
+
+    return (
+      <div className="py-6 space-y-6">
+        <div className="flex flex-col items-center justify-center py-8">
+          <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-4 ${isWin ? "bg-emerald-500/20" : "bg-red-500/20"}`}>
+            {isWin ? (
+              <TrendingUp className="w-10 h-10 text-emerald-400" />
+            ) : (
+              <TrendingUp className="w-10 h-10 text-red-400 rotate-180" />
+            )}
+          </div>
+          <h2 className={`text-2xl font-bold ${isWin ? "text-emerald-400" : "text-red-400"}`} data-testid="text-trade-result">
+            {isWin ? "You Won!" : "You Lost"}
+          </h2>
+          <p className={`text-lg font-bold mt-2 ${isWin ? "text-emerald-400" : "text-red-400"}`} data-testid="text-trade-amount">
+            {isWin ? "+" : "-"}${amount.toFixed(2)}
+          </p>
+          <p className="text-xs text-[#8899aa] mt-1">
+            {resultTrade.tradeType === "buy" ? "Buy More" : "Sell Less"} &bull; {resultTrade.duration}s &bull; {resultTrade.profitPercent}%
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Bet Amount</span>
+            <span className="text-xs font-bold text-white">${parseFloat(resultTrade.betAmount).toFixed(2)}</span>
+          </div>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Result</span>
+            <span className={`text-xs font-bold ${isWin ? "text-emerald-400" : "text-red-400"}`}>
+              {isWin ? `+$${amount.toFixed(2)}` : `-$${amount.toFixed(2)}`}
+            </span>
+          </div>
+        </div>
+
+        <button
+          onClick={resetTrade}
+          className="w-full py-3 rounded-xl bg-cyan-500 text-white text-sm font-bold"
+          data-testid="button-trade-again"
+        >
+          Trade Again
+        </button>
+      </div>
+    );
+  }
+
+  return null;
 }
 
 function AssetTab({ user, logout }: { user: any; logout: () => void }) {

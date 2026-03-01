@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword } from "./auth";
-import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema } from "@shared/schema";
+import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
 
@@ -350,6 +350,139 @@ export async function registerRoutes(
       return res.status(500).json({ message: error.message });
     }
   });
+
+  const DURATION_PROFIT: Record<number, number> = {
+    30: 20, 60: 25, 90: 30, 120: 35, 180: 40, 240: 45, 360: 50, 480: 55,
+  };
+
+  async function resolveTradeWithBalance(trade: any, outcome: "win" | "loss") {
+    if (trade.status !== "pending") return trade;
+    const bet = parseFloat(trade.betAmount);
+    const profitLoss = (bet * trade.profitPercent) / 100;
+
+    if (outcome === "win") {
+      const resolved = await storage.resolveTrade(trade.id, "win", profitLoss.toFixed(2));
+      const user = await storage.getUser(trade.userId);
+      if (user) {
+        const newBalance = parseFloat(user.balance) + bet + profitLoss;
+        await storage.updateBalance(trade.userId, newBalance.toFixed(2));
+      }
+      return resolved;
+    } else {
+      const resolved = await storage.resolveTrade(trade.id, "loss", (-bet).toFixed(2));
+      return resolved;
+    }
+  }
+
+  app.post("/api/trades", authenticateToken, async (req, res) => {
+    try {
+      const parsed = createTradeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+
+      const userId = req.user!.userId;
+      const { tradeType, duration, betAmount } = parsed.data;
+
+      const existing = await storage.getActiveTradeForUser(userId);
+      if (existing) {
+        return res.status(400).json({ message: "You already have an active trade" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      const bet = parseFloat(betAmount);
+      const balance = parseFloat(user.balance);
+      if (bet <= 0) return res.status(400).json({ message: "Bet amount must be greater than 0" });
+      if (bet > balance) return res.status(400).json({ message: "Insufficient balance" });
+
+      const profitPercent = DURATION_PROFIT[duration];
+      if (!profitPercent) return res.status(400).json({ message: "Invalid duration" });
+
+      const newBalance = (balance - bet).toFixed(2);
+      await storage.updateBalance(userId, newBalance);
+
+      const expiresAt = new Date(Date.now() + duration * 1000);
+      const trade = await storage.createTrade(userId, tradeType, duration, profitPercent, betAmount, expiresAt);
+
+      return res.json(trade);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/trades/active", authenticateToken, async (req, res) => {
+    try {
+      const trade = await storage.getActiveTradeForUser(req.user!.userId);
+      if (!trade) return res.json(null);
+
+      if (trade.status !== "pending") {
+        return res.json(trade);
+      }
+
+      if (new Date() >= trade.expiresAt) {
+        if (trade.adminDecision === "win") {
+          const resolved = await resolveTradeWithBalance(trade, "win");
+          return res.json(resolved);
+        } else {
+          const resolved = await resolveTradeWithBalance(trade, "loss");
+          return res.json(resolved);
+        }
+      }
+
+      return res.json(trade);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/trades", authenticateToken, requireAdmin, async (_req, res) => {
+    try {
+      const pendingTrades = await storage.getPendingTradesForAdmin();
+      const tradesWithUser = await Promise.all(
+        pendingTrades.map(async (trade) => {
+          const user = await storage.getUser(trade.userId);
+          return { ...trade, username: user?.username || "Unknown" };
+        })
+      );
+      return res.json(tradesWithUser);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.put("/api/admin/trades/:id/decide", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const tradeId = Number(req.params.id);
+      const parsed = adminDecideTradeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+
+      const trade = await storage.getTradeById(tradeId);
+      if (!trade) return res.status(404).json({ message: "Trade not found" });
+      if (trade.status !== "pending") return res.status(400).json({ message: "Trade already resolved" });
+
+      const updated = await storage.decideTrade(tradeId, parsed.data.decision);
+      return res.json(updated);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  setInterval(async () => {
+    try {
+      const expired = await storage.autoExpireTrades();
+      for (const trade of expired) {
+        if (trade.adminDecision === "win") {
+          await resolveTradeWithBalance(trade, "win");
+        } else {
+          await resolveTradeWithBalance(trade, "loss");
+        }
+      }
+    } catch {}
+  }, 5000);
 
   return httpServer;
 }
