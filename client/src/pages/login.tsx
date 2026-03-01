@@ -4,10 +4,8 @@ import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, ArrowLeft } from "lucide-react";
-import { SiBitcoin } from "react-icons/si";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -38,7 +36,7 @@ export default function LoginPage() {
       if (data.user.role === "admin") {
         setLocation("/admin");
       } else {
-        setLocation("/");
+        setLocation("/dashboard");
       }
     } catch {
       toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
@@ -48,71 +46,80 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <div className="flex items-center gap-2 p-4">
+    <div className="min-h-screen bg-[#0a1628] text-white flex flex-col">
+      <div className="flex items-center gap-2 px-4 py-3">
         <Link href="/">
-          <Button variant="ghost" size="icon" data-testid="button-back-home">
-            <ArrowLeft />
-          </Button>
+          <button className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-back-home">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
         </Link>
+        <span className="font-bold text-base tracking-tight">
+          KRYPT<span className="text-cyan-400">X</span>
+        </span>
       </div>
 
       <div className="flex-1 flex items-center justify-center p-4">
-        <Card className="w-full max-w-sm">
-          <CardHeader className="text-center space-y-2">
-            <div className="mx-auto w-12 h-12 rounded-full bg-primary flex items-center justify-center mb-2">
-              <SiBitcoin className="w-6 h-6 text-primary-foreground" />
+        <div className="w-full max-w-sm">
+          <div className="text-center mb-8">
+            <div className="mx-auto w-12 h-12 rounded-full bg-cyan-500/20 flex items-center justify-center mb-4">
+              <div className="w-5 h-5 rounded-full bg-cyan-400" />
             </div>
-            <CardTitle className="text-xl">Welcome Back</CardTitle>
-            <CardDescription>Sign in to your account</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  data-testid="input-email"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  data-testid="input-password"
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-login">
-                {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Sign In"}
-              </Button>
-              <div className="text-center space-y-2">
-                <Link href="/forgot-password">
-                  <span className="text-sm text-muted-foreground cursor-pointer" data-testid="link-forgot-password">
-                    Forgot password?
+            <h1 className="text-xl font-bold mb-1">Welcome Back</h1>
+            <p className="text-sm text-[#8899aa]">Sign in to your account</p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email" className="text-xs text-[#8899aa]">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+                data-testid="input-email"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password" className="text-xs text-[#8899aa]">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+                data-testid="input-password"
+              />
+            </div>
+            <Button
+              type="submit"
+              className="w-full bg-cyan-500 text-white font-semibold rounded-lg no-default-hover-elevate no-default-active-elevate"
+              disabled={isLoading}
+              data-testid="button-login"
+            >
+              {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Sign In"}
+            </Button>
+            <div className="text-center space-y-3 pt-2">
+              <Link href="/forgot-password">
+                <span className="text-xs text-cyan-400 cursor-pointer" data-testid="link-forgot-password">
+                  Forgot password?
+                </span>
+              </Link>
+              <p className="text-xs text-[#8899aa]">
+                Don't have an account?{" "}
+                <Link href="/signup">
+                  <span className="text-cyan-400 font-medium cursor-pointer" data-testid="link-signup">
+                    Sign up
                   </span>
                 </Link>
-                <p className="text-sm text-muted-foreground">
-                  Don't have an account?{" "}
-                  <Link href="/signup">
-                    <span className="text-foreground font-medium cursor-pointer" data-testid="link-signup">
-                      Sign up
-                    </span>
-                  </Link>
-                </p>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+              </p>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   );

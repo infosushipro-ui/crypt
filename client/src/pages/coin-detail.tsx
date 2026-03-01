@@ -1,10 +1,8 @@
 import { useRoute, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Copy, CheckCircle2, Wallet, Network } from "lucide-react";
+import { ArrowLeft, Copy, CheckCircle2, Wallet, Network, AlertTriangle } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
 import { useState } from "react";
@@ -48,15 +46,15 @@ export default function CoinDetailPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-lg border-b">
-        <div className="flex items-center gap-2 px-4 py-3 max-w-lg mx-auto">
+    <div className="min-h-screen bg-[#0a1628] text-white">
+      <header className="sticky top-0 z-50 bg-[#0a1628]/90 backdrop-blur-lg border-b border-white/5">
+        <div className="flex items-center gap-3 px-4 py-3 max-w-lg mx-auto">
           <Link href="/research">
-            <Button variant="ghost" size="icon" data-testid="button-back">
-              <ArrowLeft />
-            </Button>
+            <button className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-back">
+              <ArrowLeft className="w-5 h-5" />
+            </button>
           </Link>
-          <h1 className="font-semibold">{meta.label}</h1>
+          <h1 className="font-semibold text-base">{meta.label}</h1>
         </div>
       </header>
 
@@ -64,100 +62,89 @@ export default function CoinDetailPage() {
         {isLoading ? (
           <div className="space-y-4">
             <div className="flex items-center gap-4">
-              <Skeleton className="w-16 h-16 rounded-full" />
+              <Skeleton className="w-16 h-16 rounded-full bg-white/5" />
               <div className="space-y-2">
-                <Skeleton className="h-6 w-24" />
-                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-6 w-24 bg-white/5" />
+                <Skeleton className="h-4 w-36 bg-white/5" />
               </div>
             </div>
-            <Skeleton className="h-32 w-full rounded-md" />
-            <Skeleton className="h-20 w-full rounded-md" />
+            <Skeleton className="h-32 w-full rounded-xl bg-white/5" />
+            <Skeleton className="h-20 w-full rounded-xl bg-white/5" />
           </div>
         ) : wallet ? (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <div className="flex items-center gap-4">
               <div
                 className="w-16 h-16 rounded-full flex items-center justify-center shrink-0"
-                style={{ backgroundColor: `${meta.color}15` }}
+                style={{ backgroundColor: `${meta.color}20` }}
               >
                 <Icon className="w-8 h-8" style={{ color: meta.color }} />
               </div>
               <div>
                 <h2 className="text-xl font-bold">{coin}</h2>
-                <p className="text-sm text-muted-foreground">{meta.description}</p>
+                <p className="text-sm text-[#8899aa]">{meta.description}</p>
               </div>
             </div>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Wallet className="w-4 h-4" />
-                  Wallet Address
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-start gap-2">
-                  <code
-                    className="flex-1 text-xs bg-muted p-3 rounded-md break-all font-mono leading-relaxed"
-                    data-testid="text-wallet-address"
-                  >
-                    {wallet.walletAddress}
-                  </code>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={handleCopy}
-                    className="shrink-0"
-                    data-testid="button-copy-address"
-                  >
-                    {copied ? (
-                      <CheckCircle2 className="w-4 h-4 text-green-500" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-medium text-[#8899aa]">
+                <Wallet className="w-4 h-4" />
+                Wallet Address
+              </div>
+              <div className="flex items-start gap-2">
+                <code
+                  className="flex-1 text-xs bg-[#0a1628] border border-white/5 p-3 rounded-lg break-all font-mono leading-relaxed text-white"
+                  data-testid="text-wallet-address"
+                >
+                  {wallet.walletAddress}
+                </code>
+                <button
+                  onClick={handleCopy}
+                  className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg bg-[#0a1628] border border-white/5 text-[#8899aa]"
+                  data-testid="button-copy-address"
+                >
+                  {copied ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Network className="w-4 h-4" />
-                  Supported Networks
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {wallet.networks.map((network) => (
-                    <Badge
-                      key={network}
-                      variant="secondary"
-                      data-testid={`badge-network-${network}`}
-                    >
-                      {network}
-                    </Badge>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-medium text-[#8899aa]">
+                <Network className="w-4 h-4" />
+                Supported Networks
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {wallet.networks.map((network) => (
+                  <span
+                    key={network}
+                    className="text-xs px-3 py-1.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-medium"
+                    data-testid={`badge-network-${network}`}
+                  >
+                    {network}
+                  </span>
+                ))}
+              </div>
+            </div>
 
-            <Card className="bg-muted/30">
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Make sure to send only <strong>{coin}</strong> to this address using the supported network(s) listed above. 
-                  Sending other assets or using unsupported networks may result in permanent loss.
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-amber-500/5 border border-amber-500/10 rounded-xl p-4 flex gap-3">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-[#8899aa] leading-relaxed">
+                Make sure to send only <strong className="text-white">{coin}</strong> to this address using the supported network(s) listed above.
+                Sending other assets or using unsupported networks may result in permanent loss.
+              </p>
+            </div>
           </div>
         ) : (
           <div className="text-center py-12">
-            <p className="text-muted-foreground">Coin not found</p>
+            <p className="text-[#8899aa]">Coin not found</p>
             <Link href="/research">
-              <Button variant="outline" className="mt-4" data-testid="button-back-research">
+              <button className="mt-4 px-6 py-2 rounded-lg bg-cyan-500 text-white text-sm font-medium" data-testid="button-back-research">
                 Back to Research
-              </Button>
+              </button>
             </Link>
           </div>
         )}

@@ -1,15 +1,13 @@
 import { useState } from "react";
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import {
   LayoutDashboard,
@@ -21,7 +19,6 @@ import {
   X,
   Save,
   History,
-  ChevronRight,
   Loader2,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
@@ -46,27 +43,103 @@ const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "logs", label: "Change History", icon: History },
 ];
 
+function AdminLoginForm() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const { login } = useAuth();
+  const { toast } = useToast();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast({ title: "Error", description: data.message, variant: "destructive" });
+        return;
+      }
+
+      if (data.user.role !== "admin") {
+        toast({ title: "Access Denied", description: "Admin privileges required", variant: "destructive" });
+        return;
+      }
+
+      login(data.token, data.user);
+    } catch {
+      toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0a1628] text-white flex items-center justify-center p-4">
+      <div className="w-full max-w-sm">
+        <div className="text-center mb-8">
+          <div className="mx-auto w-14 h-14 rounded-full bg-cyan-500/10 flex items-center justify-center mb-4">
+            <KeyRound className="w-6 h-6 text-cyan-400" />
+          </div>
+          <h1 className="text-xl font-bold mb-1">Admin Login</h1>
+          <p className="text-sm text-[#8899aa]">Sign in with admin credentials</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="admin-email" className="text-xs text-[#8899aa]">Email</Label>
+            <Input
+              id="admin-email"
+              type="email"
+              placeholder="admin@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+              data-testid="input-admin-email"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="admin-password" className="text-xs text-[#8899aa]">Password</Label>
+            <Input
+              id="admin-password"
+              type="password"
+              placeholder="Enter password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+              data-testid="input-admin-password"
+            />
+          </div>
+          <Button
+            type="submit"
+            className="w-full bg-cyan-500 text-white font-semibold no-default-hover-elevate no-default-active-elevate"
+            disabled={isLoading}
+            data-testid="button-admin-login"
+          >
+            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Sign In"}
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const { user, token, logout, updateUser } = useAuth();
   const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { toast } = useToast();
 
   if (!user || user.role !== "admin") {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <Card className="w-full max-w-sm">
-          <CardContent className="text-center py-8 space-y-4">
-            <KeyRound className="w-12 h-12 mx-auto text-muted-foreground" />
-            <p className="text-muted-foreground">Admin access required</p>
-            <Link href="/login">
-              <Button data-testid="button-admin-login">Sign In as Admin</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    );
+    return <AdminLoginForm />;
   }
 
   const handleLogout = () => {
@@ -80,46 +153,47 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className="min-h-screen bg-[#0a1628] text-white flex">
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          className="fixed inset-0 bg-black/60 z-40 md:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-sidebar border-r transform transition-transform duration-200 md:relative md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#0d1a2d] border-r border-white/5 transform transition-transform duration-200 md:relative md:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between gap-2 p-4 border-b">
+        <div className="flex items-center justify-between gap-2 p-4 border-b border-white/5">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
-              <SiBitcoin className="w-4 h-4 text-primary-foreground" />
+            <div className="w-8 h-8 rounded-full bg-cyan-500/20 flex items-center justify-center shrink-0">
+              <div className="w-4 h-4 rounded-full bg-cyan-400" />
             </div>
-            <span className="font-semibold text-sm truncate">Admin Panel</span>
+            <span className="font-bold text-sm tracking-tight">
+              KRYPT<span className="text-cyan-400">X</span>
+              <span className="text-[#8899aa] text-xs ml-1">Admin</span>
+            </span>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
+          <button
+            className="md:hidden w-8 h-8 flex items-center justify-center text-[#8899aa]"
             onClick={() => setSidebarOpen(false)}
             data-testid="button-close-sidebar"
           >
             <X className="w-4 h-4" />
-          </Button>
+          </button>
         </div>
 
-        <nav className="p-2 space-y-1">
+        <nav className="p-2 space-y-0.5">
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               onClick={() => handleNavClick(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-colors ${
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
                 activeTab === item.id
-                  ? "bg-accent text-accent-foreground font-medium"
-                  : "text-sidebar-foreground"
+                  ? "bg-cyan-500/10 text-cyan-400 font-medium"
+                  : "text-[#8899aa]"
               }`}
               data-testid={`nav-${item.id}`}
             >
@@ -129,10 +203,10 @@ export default function AdminPage() {
           ))}
         </nav>
 
-        <div className="absolute bottom-0 left-0 right-0 p-2 border-t">
+        <div className="absolute bottom-0 left-0 right-0 p-2 border-t border-white/5">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm text-destructive"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-red-400"
             data-testid="button-admin-logout"
           >
             <LogOut className="w-4 h-4" />
@@ -142,17 +216,15 @@ export default function AdminPage() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-lg border-b">
-          <div className="flex items-center gap-2 px-4 py-3">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
+        <header className="sticky top-0 z-30 bg-[#0a1628]/90 backdrop-blur-lg border-b border-white/5">
+          <div className="flex items-center gap-3 px-4 py-3">
+            <button
+              className="md:hidden w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]"
               onClick={() => setSidebarOpen(true)}
               data-testid="button-open-sidebar"
             >
-              <Menu className="w-4 h-4" />
-            </Button>
+              <Menu className="w-5 h-5" />
+            </button>
             <h1 className="font-semibold text-sm">
               {NAV_ITEMS.find((n) => n.id === activeTab)?.label || "Dashboard"}
             </h1>
@@ -179,46 +251,40 @@ function DashboardTab({ user }: { user: any }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-bold mb-1">Welcome, {user.username}</h2>
-        <p className="text-sm text-muted-foreground">Manage your crypto platform from here.</p>
+        <h2 className="text-lg font-bold mb-1" data-testid="text-admin-welcome">Welcome, {user.username}</h2>
+        <p className="text-sm text-[#8899aa]">Manage your crypto platform from here.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Card>
-          <CardContent className="p-4 text-center">
-            <p className="text-2xl font-bold">{wallets?.length || 0}</p>
-            <p className="text-xs text-muted-foreground">Active Coins</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <p className="text-2xl font-bold">{user.role}</p>
-            <p className="text-xs text-muted-foreground">Your Role</p>
-          </CardContent>
-        </Card>
+        <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 text-center">
+          <p className="text-2xl font-bold text-cyan-400">{wallets?.length || 0}</p>
+          <p className="text-xs text-[#8899aa] mt-1">Active Coins</p>
+        </div>
+        <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 text-center">
+          <p className="text-2xl font-bold text-cyan-400 capitalize">{user.role}</p>
+          <p className="text-xs text-[#8899aa] mt-1">Your Role</p>
+        </div>
       </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Account Info</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
+      <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-3">
+        <h3 className="text-sm font-medium text-[#8899aa]">Account Info</h3>
+        <div className="space-y-3">
           <div className="flex justify-between gap-2">
-            <span className="text-muted-foreground">Username</span>
-            <span className="font-medium">{user.username}</span>
+            <span className="text-sm text-[#8899aa]">Username</span>
+            <span className="text-sm font-medium">{user.username}</span>
           </div>
-          <Separator />
+          <div className="h-px bg-white/5" />
           <div className="flex justify-between gap-2">
-            <span className="text-muted-foreground">Email</span>
-            <span className="font-medium">{user.email}</span>
+            <span className="text-sm text-[#8899aa]">Email</span>
+            <span className="text-sm font-medium">{user.email}</span>
           </div>
-          <Separator />
+          <div className="h-px bg-white/5" />
           <div className="flex justify-between gap-2">
-            <span className="text-muted-foreground">Role</span>
-            <Badge variant="secondary">{user.role}</Badge>
+            <span className="text-sm text-[#8899aa]">Role</span>
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 font-medium">{user.role}</span>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }
@@ -255,35 +321,34 @@ function UsernameTab({ token, updateUser, user }: { token: string; updateUser: (
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-bold mb-1">Change Username</h2>
-        <p className="text-sm text-muted-foreground">Update your display name.</p>
+        <p className="text-sm text-[#8899aa]">Update your display name.</p>
       </div>
 
-      <Card>
-        <CardContent className="p-4 space-y-4">
-          <div className="space-y-2">
-            <Label>Current Username</Label>
-            <Input value={user.username} disabled data-testid="input-current-username" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="newUsername">New Username</Label>
-            <Input
-              id="newUsername"
-              value={newUsername}
-              onChange={(e) => setNewUsername(e.target.value)}
-              placeholder="Enter new username"
-              data-testid="input-new-username"
-            />
-          </div>
-          <Button
-            onClick={() => mutation.mutate()}
-            disabled={!newUsername || mutation.isPending}
-            className="w-full"
-            data-testid="button-save-username"
-          >
-            {mutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Update Username"}
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-4">
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">Current Username</Label>
+          <Input value={user.username} disabled className="bg-[#0a1628] border-white/5 text-white/50" data-testid="input-current-username" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="newUsername" className="text-xs text-[#8899aa]">New Username</Label>
+          <Input
+            id="newUsername"
+            value={newUsername}
+            onChange={(e) => setNewUsername(e.target.value)}
+            placeholder="Enter new username"
+            className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-new-username"
+          />
+        </div>
+        <Button
+          onClick={() => mutation.mutate()}
+          disabled={!newUsername || mutation.isPending}
+          className="w-full bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+          data-testid="button-save-username"
+        >
+          {mutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Update Username"}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -321,43 +386,43 @@ function PasswordTab({ token }: { token: string }) {
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-bold mb-1">Change Password</h2>
-        <p className="text-sm text-muted-foreground">Secure your account with a new password.</p>
+        <p className="text-sm text-[#8899aa]">Secure your account with a new password.</p>
       </div>
 
-      <Card>
-        <CardContent className="p-4 space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="currentPassword">Current Password</Label>
-            <Input
-              id="currentPassword"
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter current password"
-              data-testid="input-current-password"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="newPassword">New Password</Label>
-            <Input
-              id="newPassword"
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="At least 6 characters"
-              data-testid="input-new-password"
-            />
-          </div>
-          <Button
-            onClick={() => mutation.mutate()}
-            disabled={!currentPassword || !newPassword || mutation.isPending}
-            className="w-full"
-            data-testid="button-save-password"
-          >
-            {mutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Change Password"}
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="currentPassword" className="text-xs text-[#8899aa]">Current Password</Label>
+          <Input
+            id="currentPassword"
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Enter current password"
+            className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-current-password"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="newPassword" className="text-xs text-[#8899aa]">New Password</Label>
+          <Input
+            id="newPassword"
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="At least 6 characters"
+            className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-new-password"
+          />
+        </div>
+        <Button
+          onClick={() => mutation.mutate()}
+          disabled={!currentPassword || !newPassword || mutation.isPending}
+          className="w-full bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+          data-testid="button-save-password"
+        >
+          {mutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Change Password"}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -422,13 +487,13 @@ function WalletsTab({ token }: { token: string }) {
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-bold mb-1">Manage Wallets</h2>
-        <p className="text-sm text-muted-foreground">Edit wallet addresses and networks for each coin.</p>
+        <p className="text-sm text-[#8899aa]">Edit wallet addresses and networks for each coin.</p>
       </div>
 
       {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-md" />
+            <Skeleton key={i} className="h-20 w-full rounded-xl bg-white/5" />
           ))}
         </div>
       ) : (
@@ -439,99 +504,98 @@ function WalletsTab({ token }: { token: string }) {
             const isEditing = editingCoin === wallet.coinName;
 
             return (
-              <Card key={wallet.coinName} data-testid={`card-wallet-${wallet.coinName}`}>
-                <CardContent className="p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: `${meta.color}15` }}
-                      >
-                        <Icon className="w-4 h-4" style={{ color: meta.color }} />
-                      </div>
-                      <span className="font-medium text-sm">{wallet.coinName}</span>
+              <div key={wallet.coinName} className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-3" data-testid={`card-wallet-${wallet.coinName}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: `${meta.color}20` }}
+                    >
+                      <Icon className="w-4 h-4" style={{ color: meta.color }} />
                     </div>
-                    {!isEditing && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => startEdit(wallet)}
-                        data-testid={`button-edit-${wallet.coinName}`}
-                      >
-                        Edit
-                      </Button>
-                    )}
+                    <span className="font-medium text-sm">{wallet.coinName}</span>
                   </div>
+                  {!isEditing && (
+                    <button
+                      onClick={() => startEdit(wallet)}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-[#8899aa]"
+                      data-testid={`button-edit-${wallet.coinName}`}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
 
-                  {isEditing ? (
-                    <div className="space-y-3">
-                      <div className="space-y-2">
-                        <Label className="text-xs">Wallet Address</Label>
-                        <Input
-                          value={editAddress}
-                          onChange={(e) => setEditAddress(e.target.value)}
-                          className="text-xs font-mono"
-                          data-testid={`input-address-${wallet.coinName}`}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-xs">Networks</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {(ALL_NETWORKS[wallet.coinName] || wallet.networks).map((net) => (
-                            <Badge
-                              key={net}
-                              variant={editNetworks.includes(net) ? "default" : "outline"}
-                              className="cursor-pointer"
-                              onClick={() => toggleNetwork(net)}
-                              data-testid={`badge-toggle-${net}`}
-                            >
-                              {net}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => mutation.mutate(wallet.coinName)}
-                          disabled={mutation.isPending || !editAddress || editNetworks.length === 0}
-                          className="flex-1"
-                          data-testid={`button-save-${wallet.coinName}`}
-                        >
-                          {mutation.isPending ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <>
-                              <Save className="w-3 h-3 mr-1" /> Save
-                            </>
-                          )}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditingCoin(null)}
-                          data-testid={`button-cancel-${wallet.coinName}`}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
+                {isEditing ? (
+                  <div className="space-y-3">
                     <div className="space-y-2">
-                      <code className="text-xs text-muted-foreground break-all font-mono block">
-                        {wallet.walletAddress}
-                      </code>
-                      <div className="flex flex-wrap gap-1">
-                        {wallet.networks.map((net) => (
-                          <Badge key={net} variant="secondary" className="text-[10px]">
+                      <Label className="text-xs text-[#8899aa]">Wallet Address</Label>
+                      <Input
+                        value={editAddress}
+                        onChange={(e) => setEditAddress(e.target.value)}
+                        className="text-xs font-mono bg-[#0a1628] border-white/10 text-white"
+                        data-testid={`input-address-${wallet.coinName}`}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-xs text-[#8899aa]">Networks</Label>
+                      <div className="flex flex-wrap gap-2">
+                        {(ALL_NETWORKS[wallet.coinName] || wallet.networks).map((net) => (
+                          <button
+                            key={net}
+                            onClick={() => toggleNetwork(net)}
+                            className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
+                              editNetworks.includes(net)
+                                ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/20"
+                                : "bg-transparent text-[#8899aa] border-white/10"
+                            }`}
+                            data-testid={`badge-toggle-${net}`}
+                          >
                             {net}
-                          </Badge>
+                          </button>
                         ))}
                       </div>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => mutation.mutate(wallet.coinName)}
+                        disabled={mutation.isPending || !editAddress || editNetworks.length === 0}
+                        className="flex-1 bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+                        data-testid={`button-save-${wallet.coinName}`}
+                      >
+                        {mutation.isPending ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <>
+                            <Save className="w-3 h-3 mr-1" /> Save
+                          </>
+                        )}
+                      </Button>
+                      <button
+                        onClick={() => setEditingCoin(null)}
+                        className="px-4 py-1.5 text-sm rounded-lg border border-white/10 text-[#8899aa]"
+                        data-testid={`button-cancel-${wallet.coinName}`}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <code className="text-xs text-[#8899aa] break-all font-mono block">
+                      {wallet.walletAddress}
+                    </code>
+                    <div className="flex flex-wrap gap-1.5">
+                      {wallet.networks.map((net) => (
+                        <span key={net} className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-[#8899aa]">
+                          {net}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -556,22 +620,20 @@ function LogsTab({ token }: { token: string }) {
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-bold mb-1">Change History</h2>
-        <p className="text-sm text-muted-foreground">Log of all wallet address changes.</p>
+        <p className="text-sm text-[#8899aa]">Log of all wallet address changes.</p>
       </div>
 
       {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full rounded-md" />
+            <Skeleton key={i} className="h-24 w-full rounded-xl bg-white/5" />
           ))}
         </div>
       ) : !logs || logs.length === 0 ? (
-        <Card>
-          <CardContent className="p-6 text-center">
-            <History className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
-            <p className="text-sm text-muted-foreground">No changes recorded yet.</p>
-          </CardContent>
-        </Card>
+        <div className="bg-[#111d32] border border-white/5 rounded-xl p-8 text-center">
+          <History className="w-10 h-10 mx-auto text-[#556677] mb-3" />
+          <p className="text-sm text-[#8899aa]">No changes recorded yet.</p>
+        </div>
       ) : (
         <div className="space-y-3">
           {logs.map((log) => {
@@ -579,29 +641,27 @@ function LogsTab({ token }: { token: string }) {
             const Icon = meta.icon;
 
             return (
-              <Card key={log.id} data-testid={`card-log-${log.id}`}>
-                <CardContent className="p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Icon className="w-4 h-4" style={{ color: meta.color }} />
-                      <span className="font-medium text-sm">{log.coinName}</span>
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {log.changedAt ? new Date(log.changedAt).toLocaleDateString() : "N/A"}
-                    </span>
+              <div key={log.id} className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-2" data-testid={`card-log-${log.id}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Icon className="w-4 h-4" style={{ color: meta.color }} />
+                    <span className="font-medium text-sm">{log.coinName}</span>
                   </div>
-                  <div className="space-y-1">
-                    <div className="flex items-start gap-2">
-                      <span className="text-xs text-muted-foreground shrink-0 w-10">Old:</span>
-                      <code className="text-xs break-all font-mono text-muted-foreground">{log.oldAddress}</code>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <span className="text-xs shrink-0 w-10">New:</span>
-                      <code className="text-xs break-all font-mono">{log.newAddress}</code>
-                    </div>
+                  <span className="text-xs text-[#8899aa]">
+                    {log.changedAt ? new Date(log.changedAt).toLocaleDateString() : "N/A"}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-start gap-2">
+                    <span className="text-xs text-[#556677] shrink-0 w-10">Old:</span>
+                    <code className="text-xs break-all font-mono text-[#8899aa]">{log.oldAddress}</code>
                   </div>
-                </CardContent>
-              </Card>
+                  <div className="flex items-start gap-2">
+                    <span className="text-xs text-cyan-400 shrink-0 w-10">New:</span>
+                    <code className="text-xs break-all font-mono text-white">{log.newAddress}</code>
+                  </div>
+                </div>
+              </div>
             );
           })}
         </div>
