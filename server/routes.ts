@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword } from "./auth";
-import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, forgotPasswordSchema, resetPasswordSchema } from "@shared/schema";
+import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
 
@@ -174,6 +174,37 @@ export async function registerRoutes(
     }
   });
 
+  app.put("/api/auth/change-email", authenticateToken, async (req, res) => {
+    try {
+      const parsed = changeEmailSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+
+      const user = await storage.getUser(req.user!.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const valid = await comparePassword(parsed.data.currentPassword, user.password);
+      if (!valid) {
+        return res.status(401).json({ message: "Current password is incorrect" });
+      }
+
+      const existingEmail = await storage.getUserByEmail(parsed.data.newEmail);
+      if (existingEmail) {
+        return res.status(400).json({ message: "Email already in use" });
+      }
+
+      await storage.updateEmail(user.id, parsed.data.newEmail);
+      const updated = await storage.getUser(user.id);
+
+      return res.json({ message: "Email changed successfully", user: { id: updated!.id, username: updated!.username, email: updated!.email, role: updated!.role } });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
   app.get("/api/wallets", async (_req, res) => {
     try {
       const allWallets = await storage.getAllWallets();
@@ -223,6 +254,63 @@ export async function registerRoutes(
     try {
       const logs = await storage.getWalletChangeLogs();
       return res.json(logs);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/messages/send", authenticateToken, async (req, res) => {
+    try {
+      const parsed = sendMessageSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+
+      const admin = await storage.getAdminUser();
+      if (!admin) {
+        return res.status(500).json({ message: "No admin available" });
+      }
+
+      const senderId = req.user!.userId;
+      const receiverId = senderId === admin.id ? Number(req.body.receiverId) : admin.id;
+
+      const msg = await storage.sendMessage(senderId, receiverId, parsed.data.content);
+      return res.json(msg);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/messages/conversation/:userId", authenticateToken, async (req, res) => {
+    try {
+      const currentUserId = req.user!.userId;
+      const otherUserId = Number(req.params.userId);
+      const conv = await storage.getConversation(currentUserId, otherUserId);
+      await storage.markMessagesAsRead(otherUserId, currentUserId);
+      return res.json(conv);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/messages/my-conversation", authenticateToken, async (req, res) => {
+    try {
+      const admin = await storage.getAdminUser();
+      if (!admin) {
+        return res.status(500).json({ message: "No admin available" });
+      }
+      const conv = await storage.getConversation(req.user!.userId, admin.id);
+      await storage.markMessagesAsRead(admin.id, req.user!.userId);
+      return res.json({ messages: conv, adminId: admin.id });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/conversations", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const conversations = await storage.getUserConversationsForAdmin(req.user!.userId);
+      return res.json(conversations);
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -20,10 +20,13 @@ import {
   Save,
   History,
   Loader2,
+  MessageSquare,
+  Send,
+  ArrowLeft,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType, WalletChangeLog } from "@shared/schema";
+import type { Wallet as WalletType, WalletChangeLog, Message } from "@shared/schema";
 
 const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A" },
@@ -33,10 +36,11 @@ const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633" },
 };
 
-type AdminTab = "dashboard" | "username" | "password" | "wallets" | "logs";
+type AdminTab = "dashboard" | "username" | "password" | "wallets" | "logs" | "messages";
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "username", label: "Change Username", icon: UserCog },
   { id: "password", label: "Change Password", icon: KeyRound },
   { id: "wallets", label: "Manage Wallets", icon: Wallet },
@@ -138,6 +142,22 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const { data: conversations } = useQuery<{ userId: number; username: string; unreadCount: number; lastMessage: string; lastMessageAt: string | null }[]>({
+    queryKey: ["/api/admin/conversations"],
+    queryFn: async () => {
+      if (!token) return [];
+      const res = await fetch("/api/admin/conversations", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!user && user.role === "admin",
+    refetchInterval: 5000,
+  });
+
+  const totalUnread = conversations?.reduce((sum, c) => sum + c.unreadCount, 0) || 0;
+
   if (!user || user.role !== "admin") {
     return <AdminLoginForm />;
   }
@@ -190,15 +210,22 @@ export default function AdminPage() {
             <button
               key={item.id}
               onClick={() => handleNavClick(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
+              className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
                 activeTab === item.id
                   ? "bg-cyan-500/10 text-cyan-400 font-medium"
                   : "text-[#8899aa]"
               }`}
               data-testid={`nav-${item.id}`}
             >
-              <item.icon className="w-4 h-4 shrink-0" />
-              {item.label}
+              <div className="flex items-center gap-3">
+                <item.icon className="w-4 h-4 shrink-0" />
+                {item.label}
+              </div>
+              {item.id === "messages" && totalUnread > 0 && (
+                <span className="min-w-[20px] h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold px-1.5" data-testid="badge-unread-total">
+                  {totalUnread}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -233,6 +260,7 @@ export default function AdminPage() {
 
         <main className="flex-1 overflow-y-auto p-4 max-w-2xl w-full mx-auto">
           {activeTab === "dashboard" && <DashboardTab user={user} />}
+          {activeTab === "messages" && <MessagesTab token={token!} user={user} />}
           {activeTab === "username" && <UsernameTab token={token!} updateUser={updateUser} user={user} />}
           {activeTab === "password" && <PasswordTab token={token!} />}
           {activeTab === "wallets" && <WalletsTab token={token!} />}
@@ -283,6 +311,236 @@ function DashboardTab({ user }: { user: any }) {
             <span className="text-sm text-[#8899aa]">Role</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 font-medium">{user.role}</span>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MessagesTab({ token, user }: { token: string; user: any }) {
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
+  const [selectedUsername, setSelectedUsername] = useState("");
+
+  const { data: conversations, isLoading } = useQuery<{ userId: number; username: string; unreadCount: number; lastMessage: string; lastMessageAt: string | null }[]>({
+    queryKey: ["/api/admin/conversations"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/conversations", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to fetch");
+      return res.json();
+    },
+    refetchInterval: 5000,
+  });
+
+  if (selectedUserId !== null) {
+    return (
+      <AdminChatView
+        token={token}
+        adminUser={user}
+        userId={selectedUserId}
+        username={selectedUsername}
+        onBack={() => {
+          setSelectedUserId(null);
+          setSelectedUsername("");
+          queryClient.invalidateQueries({ queryKey: ["/api/admin/conversations"] });
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-bold mb-1">Messages</h2>
+        <p className="text-sm text-[#8899aa]">View and reply to user support messages.</p>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-16 w-full rounded-xl bg-white/5" />
+          ))}
+        </div>
+      ) : !conversations || conversations.length === 0 ? (
+        <div className="bg-[#111d32] border border-white/5 rounded-xl p-8 text-center">
+          <MessageSquare className="w-10 h-10 mx-auto text-[#556677] mb-3" />
+          <p className="text-sm text-[#8899aa]">No conversations yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {conversations.map((conv) => (
+            <button
+              key={conv.userId}
+              onClick={() => {
+                setSelectedUserId(conv.userId);
+                setSelectedUsername(conv.username);
+              }}
+              className="w-full flex items-center justify-between gap-3 p-4 rounded-xl bg-[#111d32] border border-white/5 text-left"
+              data-testid={`conversation-${conv.userId}`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-cyan-500/20 flex items-center justify-center shrink-0">
+                  <span className="text-cyan-400 font-bold text-sm">
+                    {conv.username.charAt(0).toUpperCase()}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">{conv.username}</p>
+                  <p className="text-xs text-[#8899aa] truncate">{conv.lastMessage}</p>
+                </div>
+              </div>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                {conv.unreadCount > 0 && (
+                  <span className="min-w-[20px] h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold px-1.5" data-testid={`unread-${conv.userId}`}>
+                    {conv.unreadCount}
+                  </span>
+                )}
+                {conv.lastMessageAt && (
+                  <span className="text-[10px] text-[#556677]">
+                    {new Date(conv.lastMessageAt).toLocaleDateString()}
+                  </span>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdminChatView({
+  token,
+  adminUser,
+  userId,
+  username,
+  onBack,
+}: {
+  token: string;
+  adminUser: any;
+  userId: number;
+  username: string;
+  onBack: () => void;
+}) {
+  const [message, setMessage] = useState("");
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+
+  const { data: messages, isLoading, refetch } = useQuery<Message[]>({
+    queryKey: ["/api/messages/conversation", userId],
+    queryFn: async () => {
+      const res = await fetch(`/api/messages/conversation/${userId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to load");
+      return res.json();
+    },
+    refetchInterval: 3000,
+  });
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const sendMutation = useMutation({
+    mutationFn: async (content: string) => {
+      const res = await fetch("/api/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content, receiverId: userId }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.message);
+      return d;
+    },
+    onSuccess: () => {
+      setMessage("");
+      refetch();
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const handleSend = () => {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    sendMutation.mutate(trimmed);
+  };
+
+  return (
+    <div className="flex flex-col" style={{ height: "calc(100vh - 60px)" }}>
+      <div className="flex items-center gap-3 pb-4 border-b border-white/5 mb-4 shrink-0">
+        <button onClick={onBack} className="w-8 h-8 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-back-messages">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div className="w-8 h-8 rounded-full bg-cyan-500/20 flex items-center justify-center shrink-0">
+          <span className="text-cyan-400 font-bold text-xs">{username.charAt(0).toUpperCase()}</span>
+        </div>
+        <p className="font-medium text-sm">{username}</p>
+      </div>
+
+      <div className="flex-1 overflow-y-auto space-y-3 pb-4">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
+          </div>
+        ) : !messages || messages.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <MessageSquare className="w-10 h-10 text-[#556677] mb-3" />
+            <p className="text-sm text-[#8899aa]">No messages yet.</p>
+          </div>
+        ) : (
+          messages.map((msg) => {
+            const isMine = msg.senderId === adminUser.id;
+            return (
+              <div
+                key={msg.id}
+                className={`flex ${isMine ? "justify-end" : "justify-start"}`}
+                data-testid={`admin-message-${msg.id}`}
+              >
+                <div
+                  className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 ${
+                    isMine
+                      ? "bg-cyan-500 text-white rounded-br-md"
+                      : "bg-[#111d32] text-white border border-white/5 rounded-bl-md"
+                  }`}
+                >
+                  <p className="text-sm leading-relaxed">{msg.content}</p>
+                  <p className={`text-[10px] mt-1 ${isMine ? "text-white/60" : "text-[#556677]"}`}>
+                    {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+                  </p>
+                </div>
+              </div>
+            );
+          })
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      <div className="shrink-0 border-t border-white/5 pt-3">
+        <div className="flex items-center gap-2">
+          <Input
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Type a reply..."
+            className="flex-1 bg-[#111d32] border-white/10 text-white placeholder:text-[#556677] rounded-full"
+            onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleSend()}
+            data-testid="input-admin-chat"
+          />
+          <button
+            onClick={handleSend}
+            disabled={!message.trim() || sendMutation.isPending}
+            className="w-10 h-10 rounded-full bg-cyan-500 flex items-center justify-center shrink-0 disabled:opacity-50"
+            data-testid="button-admin-send"
+          >
+            {sendMutation.isPending ? (
+              <Loader2 className="w-4 h-4 animate-spin text-white" />
+            ) : (
+              <Send className="w-4 h-4 text-white" />
+            )}
+          </button>
         </div>
       </div>
     </div>

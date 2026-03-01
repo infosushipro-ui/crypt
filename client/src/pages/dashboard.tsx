@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/lib/auth";
 import { useLocation, Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 import {
   Home,
   TrendingUp,
@@ -16,10 +20,23 @@ import {
   LogOut,
   Shield,
   ArrowRight,
+  Rocket,
+  Landmark,
+  HandCoins,
+  FileCode2,
+  Gem,
+  Headphones,
+  X,
+  Send,
+  User,
+  KeyRound,
+  Mail,
+  Loader2,
+  ChevronDown,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType } from "@shared/schema";
+import type { Wallet as WalletType, Message } from "@shared/schema";
 
 const COIN_META: Record<string, { icon: any; color: string; label: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A", label: "Bitcoin" },
@@ -39,18 +56,22 @@ const BOTTOM_TABS: { id: Tab; label: string; icon: any }[] = [
 ];
 
 export default function DashboardPage() {
-  const { user, logout } = useAuth();
+  const { user, token, logout, updateUser, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<Tab>("home");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   const { data: wallets, isLoading } = useQuery<WalletType[]>({
     queryKey: ["/api/wallets"],
   });
 
-  if (!user) {
-    setLocation("/login");
-    return null;
-  }
+  useEffect(() => {
+    if (!authLoading && !user) setLocation("/login");
+  }, [user, authLoading, setLocation]);
+
+  if (authLoading || !user) return null;
 
   return (
     <div className="min-h-screen bg-[#0a1628] text-white flex flex-col">
@@ -64,19 +85,56 @@ export default function DashboardPage() {
               KRYPT<span className="text-cyan-400">X</span>
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Avatar className="w-8 h-8" data-testid="avatar-user">
-              <AvatarFallback className="bg-cyan-500/20 text-cyan-400 text-xs font-bold">
-                {user.username.charAt(0).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
+          <div className="relative">
+            <button
+              onClick={() => setProfileOpen(!profileOpen)}
+              className="flex items-center gap-1.5"
+              data-testid="button-profile"
+            >
+              <Avatar className="w-8 h-8" data-testid="avatar-user">
+                <AvatarFallback className="bg-cyan-500/20 text-cyan-400 text-xs font-bold">
+                  {user.username.charAt(0).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <ChevronDown className="w-3 h-3 text-[#8899aa]" />
+            </button>
+
+            {profileOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setProfileOpen(false)} />
+                <div className="absolute right-0 top-full mt-2 w-56 bg-[#111d32] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden" data-testid="dropdown-profile">
+                  <div className="px-4 py-3 border-b border-white/5">
+                    <p className="text-sm font-medium" data-testid="text-dropdown-name">{user.username}</p>
+                    <p className="text-xs text-[#8899aa]">{user.email}</p>
+                  </div>
+                  <div className="py-1">
+                    <button
+                      onClick={() => { setProfileOpen(false); setSettingsOpen(true); }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-[#8899aa] hover:bg-white/5 transition-colors"
+                      data-testid="button-change-settings"
+                    >
+                      <KeyRound className="w-4 h-4" />
+                      Account Settings
+                    </button>
+                    <button
+                      onClick={() => { setProfileOpen(false); logout(); }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-400 hover:bg-white/5 transition-colors"
+                      data-testid="button-dropdown-logout"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Logout
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </header>
 
       <main className="flex-1 overflow-y-auto pb-20 max-w-lg mx-auto w-full px-4">
         {activeTab === "home" && (
-          <HomeTab user={user} wallets={wallets} isLoading={isLoading} logout={logout} />
+          <HomeTab user={user} wallets={wallets} isLoading={isLoading} onOpenChat={() => setChatOpen(true)} />
         )}
         {activeTab === "market" && (
           <MarketTab wallets={wallets} isLoading={isLoading} />
@@ -105,6 +163,23 @@ export default function DashboardPage() {
           })}
         </div>
       </nav>
+
+      {settingsOpen && (
+        <SettingsModal
+          user={user}
+          token={token!}
+          updateUser={updateUser}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {chatOpen && (
+        <ChatDialog
+          user={user}
+          token={token!}
+          onClose={() => setChatOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -113,13 +188,25 @@ function HomeTab({
   user,
   wallets,
   isLoading,
-  logout,
+  onOpenChat,
 }: {
   user: any;
   wallets: WalletType[] | undefined;
   isLoading: boolean;
-  logout: () => void;
+  onOpenChat: () => void;
 }) {
+  const SERVICES_ROW1 = [
+    { label: "Recharge", icon: Rocket, color: "#F59E0B" },
+    { label: "Withdraw", icon: Landmark, color: "#10B981" },
+    { label: "Loan", icon: HandCoins, color: "#8B5CF6" },
+  ];
+
+  const SERVICES_ROW2 = [
+    { label: "Smart Contract", icon: FileCode2, color: "#3B82F6" },
+    { label: "NFT", icon: Gem, color: "#EC4899" },
+    { label: "Customer Support", icon: Headphones, color: "#06B6D4", action: onOpenChat },
+  ];
+
   return (
     <div className="py-6 space-y-6">
       <div>
@@ -150,69 +237,42 @@ function HomeTab({
       </Link>
 
       <div>
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-[#8899aa] uppercase tracking-wider">
-            Quick Access
-          </h2>
-          <Link href="/research">
-            <span className="text-xs text-cyan-400 cursor-pointer" data-testid="link-view-all">View All</span>
-          </Link>
+        <div className="grid grid-cols-3 gap-3 mb-3">
+          {SERVICES_ROW1.map((svc) => (
+            <button
+              key={svc.label}
+              className="flex flex-col items-center gap-2 py-4 rounded-xl bg-[#111d32] border border-white/5"
+              data-testid={`service-${svc.label.toLowerCase().replace(/\s+/g, "-")}`}
+            >
+              <div
+                className="w-10 h-10 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: `${svc.color}15` }}
+              >
+                <svc.icon className="w-5 h-5" style={{ color: svc.color }} />
+              </div>
+              <span className="text-[11px] font-medium text-[#8899aa]">{svc.label}</span>
+            </button>
+          ))}
         </div>
 
-        {isLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-[#111d32]">
-                <Skeleton className="w-9 h-9 rounded-full bg-white/5" />
-                <div className="space-y-1.5 flex-1">
-                  <Skeleton className="h-3.5 w-12 bg-white/5" />
-                  <Skeleton className="h-3 w-20 bg-white/5" />
-                </div>
+        <div className="grid grid-cols-3 gap-3">
+          {SERVICES_ROW2.map((svc) => (
+            <button
+              key={svc.label}
+              onClick={svc.action}
+              className="flex flex-col items-center gap-2 py-4 rounded-xl bg-[#111d32] border border-white/5"
+              data-testid={`service-${svc.label.toLowerCase().replace(/\s+/g, "-")}`}
+            >
+              <div
+                className="w-10 h-10 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: `${svc.color}15` }}
+              >
+                <svc.icon className="w-5 h-5" style={{ color: svc.color }} />
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {wallets?.slice(0, 3).map((wallet) => {
-              const meta = COIN_META[wallet.coinName] || {
-                icon: CircleDollarSign,
-                color: "#888",
-                label: wallet.coinName,
-              };
-              const Icon = meta.icon;
-
-              return (
-                <Link key={wallet.coinName} href={`/research/${wallet.coinName.toLowerCase()}`}>
-                  <div
-                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#111d32] border border-white/5 cursor-pointer"
-                    data-testid={`dash-coin-${wallet.coinName}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: `${meta.color}20` }}
-                      >
-                        <Icon className="w-5 h-5" style={{ color: meta.color }} />
-                      </div>
-                      <div>
-                        <p className="font-medium text-sm text-white">{wallet.coinName}</p>
-                        <p className="text-[11px] text-[#8899aa]">{meta.label}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {wallet.networks.slice(0, 1).map((net) => (
-                        <span key={net} className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-[#8899aa]">
-                          {net}
-                        </span>
-                      ))}
-                      <ChevronRight className="w-4 h-4 text-[#556677]" />
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        )}
+              <span className="text-[11px] font-medium text-[#8899aa]">{svc.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -358,6 +418,379 @@ function AssetTab({ user, logout }: { user: any; logout: () => void }) {
         <LogOut className="w-4 h-4" />
         Sign Out
       </button>
+    </div>
+  );
+}
+
+function SettingsModal({
+  user,
+  token,
+  updateUser,
+  onClose,
+}: {
+  user: any;
+  token: string;
+  updateUser: (u: any) => void;
+  onClose: () => void;
+}) {
+  const [settingsTab, setSettingsTab] = useState<"username" | "password" | "email">("username");
+  const [newUsername, setNewUsername] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const { toast } = useToast();
+
+  const usernameMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/auth/change-username", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ newUsername }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    },
+    onSuccess: (data) => {
+      updateUser(data.user);
+      setNewUsername("");
+      toast({ title: "Success", description: "Username updated" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const passwordMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/auth/change-password", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    },
+    onSuccess: () => {
+      setCurrentPassword("");
+      setNewPassword("");
+      toast({ title: "Success", description: "Password changed" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const emailMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/auth/change-email", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ newEmail, currentPassword: emailPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    },
+    onSuccess: (data) => {
+      updateUser(data.user);
+      setNewEmail("");
+      setEmailPassword("");
+      toast({ title: "Success", description: "Email updated" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center">
+      <div className="fixed inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative w-full max-w-md bg-[#0d1a2d] border border-white/10 rounded-t-2xl sm:rounded-2xl max-h-[85vh] overflow-y-auto z-10" data-testid="modal-settings">
+        <div className="sticky top-0 bg-[#0d1a2d] border-b border-white/5 px-4 py-3 flex items-center justify-between z-10">
+          <h2 className="text-base font-bold">Account Settings</h2>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-close-settings">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="px-4 py-3 border-b border-white/5">
+          <div className="flex items-center gap-3">
+            <Avatar className="w-10 h-10">
+              <AvatarFallback className="bg-cyan-500/20 text-cyan-400 font-bold">
+                {user.username.charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <p className="text-sm font-medium">{user.username}</p>
+              <p className="text-xs text-[#8899aa]">{user.email}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex border-b border-white/5">
+          {[
+            { id: "username" as const, label: "Username", icon: User },
+            { id: "password" as const, label: "Password", icon: KeyRound },
+            { id: "email" as const, label: "Email", icon: Mail },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setSettingsTab(t.id)}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-xs font-medium transition-colors border-b-2 ${
+                settingsTab === t.id
+                  ? "text-cyan-400 border-cyan-400"
+                  : "text-[#8899aa] border-transparent"
+              }`}
+              data-testid={`settings-tab-${t.id}`}
+            >
+              <t.icon className="w-3.5 h-3.5" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-4 space-y-4">
+          {settingsTab === "username" && (
+            <>
+              <div className="space-y-2">
+                <Label className="text-xs text-[#8899aa]">Current Username</Label>
+                <Input value={user.username} disabled className="bg-[#0a1628] border-white/5 text-white/50" />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-[#8899aa]">New Username</Label>
+                <Input
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="Enter new username"
+                  className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                  data-testid="input-settings-username"
+                />
+              </div>
+              <Button
+                onClick={() => usernameMutation.mutate()}
+                disabled={!newUsername || newUsername.length < 3 || usernameMutation.isPending}
+                className="w-full bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+                data-testid="button-save-settings-username"
+              >
+                {usernameMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Update Username"}
+              </Button>
+            </>
+          )}
+
+          {settingsTab === "password" && (
+            <>
+              <div className="space-y-2">
+                <Label className="text-xs text-[#8899aa]">Current Password</Label>
+                <Input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter current password"
+                  className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                  data-testid="input-settings-current-password"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-[#8899aa]">New Password</Label>
+                <Input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                  data-testid="input-settings-new-password"
+                />
+              </div>
+              <Button
+                onClick={() => passwordMutation.mutate()}
+                disabled={!currentPassword || !newPassword || newPassword.length < 6 || passwordMutation.isPending}
+                className="w-full bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+                data-testid="button-save-settings-password"
+              >
+                {passwordMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Change Password"}
+              </Button>
+            </>
+          )}
+
+          {settingsTab === "email" && (
+            <>
+              <div className="space-y-2">
+                <Label className="text-xs text-[#8899aa]">Current Email</Label>
+                <Input value={user.email} disabled className="bg-[#0a1628] border-white/5 text-white/50" />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-[#8899aa]">New Email</Label>
+                <Input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="Enter new email"
+                  className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                  data-testid="input-settings-email"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-[#8899aa]">Current Password (for verification)</Label>
+                <Input
+                  type="password"
+                  value={emailPassword}
+                  onChange={(e) => setEmailPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                  data-testid="input-settings-email-password"
+                />
+              </div>
+              <Button
+                onClick={() => emailMutation.mutate()}
+                disabled={!newEmail || !emailPassword || emailMutation.isPending}
+                className="w-full bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+                data-testid="button-save-settings-email"
+              >
+                {emailMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Update Email"}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChatDialog({
+  user,
+  token,
+  onClose,
+}: {
+  user: any;
+  token: string;
+  onClose: () => void;
+}) {
+  const [message, setMessage] = useState("");
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+
+  const { data, isLoading, refetch } = useQuery<{ messages: Message[]; adminId: number }>({
+    queryKey: ["/api/messages/my-conversation"],
+    queryFn: async () => {
+      const res = await fetch("/api/messages/my-conversation", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to load messages");
+      return res.json();
+    },
+    refetchInterval: 3000,
+  });
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [data?.messages]);
+
+  const sendMutation = useMutation({
+    mutationFn: async (content: string) => {
+      const res = await fetch("/api/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.message);
+      return d;
+    },
+    onSuccess: () => {
+      setMessage("");
+      refetch();
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const handleSend = () => {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    sendMutation.mutate(trimmed);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex flex-col">
+      <div className="fixed inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative mt-auto w-full max-w-lg mx-auto bg-[#0d1a2d] border border-white/10 rounded-t-2xl flex flex-col z-10" style={{ height: "75vh" }} data-testid="dialog-chat">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 shrink-0">
+          <div className="flex items-center gap-2">
+            <Headphones className="w-5 h-5 text-cyan-400" />
+            <h2 className="text-base font-bold">Customer Support</h2>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-close-chat">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
+            </div>
+          ) : !data?.messages || data.messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <Headphones className="w-10 h-10 text-[#556677] mb-3" />
+              <p className="text-sm text-[#8899aa]">Start a conversation with our support team</p>
+            </div>
+          ) : (
+            data.messages.map((msg) => {
+              const isMine = msg.senderId === user.id;
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex ${isMine ? "justify-end" : "justify-start"}`}
+                  data-testid={`message-${msg.id}`}
+                >
+                  <div
+                    className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 ${
+                      isMine
+                        ? "bg-cyan-500 text-white rounded-br-md"
+                        : "bg-[#111d32] text-white border border-white/5 rounded-bl-md"
+                    }`}
+                  >
+                    <p className="text-sm leading-relaxed">{msg.content}</p>
+                    <p className={`text-[10px] mt-1 ${isMine ? "text-white/60" : "text-[#556677]"}`}>
+                      {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        <div className="shrink-0 border-t border-white/5 p-3">
+          <div className="flex items-center gap-2">
+            <Input
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Type a message..."
+              className="flex-1 bg-[#111d32] border-white/10 text-white placeholder:text-[#556677] rounded-full"
+              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleSend()}
+              data-testid="input-chat-message"
+            />
+            <button
+              onClick={handleSend}
+              disabled={!message.trim() || sendMutation.isPending}
+              className="w-10 h-10 rounded-full bg-cyan-500 flex items-center justify-center shrink-0 disabled:opacity-50"
+              data-testid="button-send-message"
+            >
+              {sendMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
+              ) : (
+                <Send className="w-4 h-4 text-white" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, serial, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, serial, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -28,6 +28,15 @@ export const walletChangeLogs = pgTable("wallet_change_logs", {
   oldAddress: text("old_address").notNull(),
   newAddress: text("new_address").notNull(),
   changedAt: timestamp("changed_at").defaultNow(),
+});
+
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  senderId: integer("sender_id").notNull(),
+  receiverId: integer("receiver_id").notNull(),
+  content: text("content").notNull(),
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({
@@ -62,6 +71,11 @@ export const changeUsernameSchema = z.object({
   newUsername: z.string().min(3).max(50),
 });
 
+export const changeEmailSchema = z.object({
+  newEmail: z.string().email(),
+  currentPassword: z.string().min(6),
+});
+
 export const forgotPasswordSchema = z.object({
   email: z.string().email(),
 });
@@ -71,7 +85,12 @@ export const resetPasswordSchema = z.object({
   newPassword: z.string().min(6),
 });
 
+export const sendMessageSchema = z.object({
+  content: z.string().min(1).max(2000),
+});
+
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Wallet = typeof wallets.$inferSelect;
 export type WalletChangeLog = typeof walletChangeLogs.$inferSelect;
+export type Message = typeof messages.$inferSelect;

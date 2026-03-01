@@ -120,7 +120,7 @@ export default function LandingPage() {
           <h2 className="text-sm font-semibold text-[#8899aa] uppercase tracking-wider mb-4">
             Supported Coins
           </h2>
-          <div className="space-y-2">
+          <div className="space-y-4">
             {COINS.map((coin) => (
               <Link key={coin.name} href={`/research/${coin.name.toLowerCase()}`}>
                 <div

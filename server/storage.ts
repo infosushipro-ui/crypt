@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, and, or, desc, sql } from "drizzle-orm";
 import { db } from "./db";
-import { users, wallets, walletChangeLogs } from "@shared/schema";
-import type { User, Wallet, WalletChangeLog, InsertUser } from "@shared/schema";
+import { users, wallets, walletChangeLogs, messages } from "@shared/schema";
+import type { User, Wallet, WalletChangeLog, InsertUser, Message } from "@shared/schema";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -10,6 +10,7 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   updateUserPassword(id: number, password: string): Promise<void>;
   updateUsername(id: number, username: string): Promise<void>;
+  updateEmail(id: number, email: string): Promise<void>;
   setResetToken(id: number, token: string, expiry: Date): Promise<void>;
   getUserByResetToken(token: string): Promise<User | undefined>;
   clearResetToken(id: number): Promise<void>;
@@ -21,6 +22,13 @@ export interface IStorage {
 
   getWalletChangeLogs(): Promise<WalletChangeLog[]>;
   createWalletChangeLog(coinName: string, oldAddress: string, newAddress: string): Promise<WalletChangeLog>;
+
+  sendMessage(senderId: number, receiverId: number, content: string): Promise<Message>;
+  getConversation(userId1: number, userId2: number): Promise<Message[]>;
+  getAdminUser(): Promise<User | undefined>;
+  getUserConversationsForAdmin(adminId: number): Promise<{ userId: number; username: string; unreadCount: number; lastMessage: string; lastMessageAt: Date | null }[]>;
+  markMessagesAsRead(senderId: number, receiverId: number): Promise<void>;
+  getAllUsers(): Promise<User[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -50,6 +58,10 @@ export class DatabaseStorage implements IStorage {
 
   async updateUsername(id: number, username: string): Promise<void> {
     await db.update(users).set({ username }).where(eq(users.id, id));
+  }
+
+  async updateEmail(id: number, email: string): Promise<void> {
+    await db.update(users).set({ email }).where(eq(users.id, id));
   }
 
   async setResetToken(id: number, token: string, expiry: Date): Promise<void> {
@@ -101,6 +113,75 @@ export class DatabaseStorage implements IStorage {
       .values({ coinName, oldAddress, newAddress })
       .returning();
     return log;
+  }
+
+  async sendMessage(senderId: number, receiverId: number, content: string): Promise<Message> {
+    const [msg] = await db.insert(messages).values({ senderId, receiverId, content }).returning();
+    return msg;
+  }
+
+  async getConversation(userId1: number, userId2: number): Promise<Message[]> {
+    return db
+      .select()
+      .from(messages)
+      .where(
+        or(
+          and(eq(messages.senderId, userId1), eq(messages.receiverId, userId2)),
+          and(eq(messages.senderId, userId2), eq(messages.receiverId, userId1))
+        )
+      )
+      .orderBy(messages.createdAt);
+  }
+
+  async getAdminUser(): Promise<User | undefined> {
+    const [admin] = await db.select().from(users).where(eq(users.role, "admin"));
+    return admin;
+  }
+
+  async getUserConversationsForAdmin(adminId: number): Promise<{ userId: number; username: string; unreadCount: number; lastMessage: string; lastMessageAt: Date | null }[]> {
+    const allMessages = await db
+      .select()
+      .from(messages)
+      .where(or(eq(messages.senderId, adminId), eq(messages.receiverId, adminId)))
+      .orderBy(desc(messages.createdAt));
+
+    const userMap = new Map<number, { lastMessage: string; lastMessageAt: Date | null; unreadCount: number }>();
+
+    for (const msg of allMessages) {
+      const otherUserId = msg.senderId === adminId ? msg.receiverId : msg.senderId;
+      if (!userMap.has(otherUserId)) {
+        userMap.set(otherUserId, { lastMessage: msg.content, lastMessageAt: msg.createdAt, unreadCount: 0 });
+      }
+      if (msg.senderId !== adminId && !msg.isRead) {
+        const entry = userMap.get(otherUserId)!;
+        entry.unreadCount++;
+      }
+    }
+
+    const result: { userId: number; username: string; unreadCount: number; lastMessage: string; lastMessageAt: Date | null }[] = [];
+    for (const [userId, data] of userMap) {
+      const user = await this.getUser(userId);
+      if (user) {
+        result.push({ userId, username: user.username, unreadCount: data.unreadCount, lastMessage: data.lastMessage, lastMessageAt: data.lastMessageAt });
+      }
+    }
+
+    return result.sort((a, b) => {
+      const aTime = a.lastMessageAt ? a.lastMessageAt.getTime() : 0;
+      const bTime = b.lastMessageAt ? b.lastMessageAt.getTime() : 0;
+      return bTime - aTime;
+    });
+  }
+
+  async markMessagesAsRead(senderId: number, receiverId: number): Promise<void> {
+    await db
+      .update(messages)
+      .set({ isRead: true })
+      .where(and(eq(messages.senderId, senderId), eq(messages.receiverId, receiverId), eq(messages.isRead, false)));
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    return db.select().from(users);
   }
 }
 
