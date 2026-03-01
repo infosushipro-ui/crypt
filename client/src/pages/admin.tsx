@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType, WalletChangeLog, Message, Trade } from "@shared/schema";
+import type { Wallet as WalletType, WalletChangeLog, Message, Trade, UserBalance } from "@shared/schema";
 
 const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A" },
@@ -333,12 +333,15 @@ function DashboardTab({ user }: { user: any }) {
   );
 }
 
+const ADMIN_COINS = ["BTC", "ETH", "USDT", "USDC", "DOGE"] as const;
+
 function UsersTab({ token }: { token: string }) {
   const { toast } = useToast();
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editCoin, setEditCoin] = useState<string>("USDT");
   const [editBalance, setEditBalance] = useState("");
 
-  const { data: users, isLoading } = useQuery<{ id: number; username: string; email: string; balance: string; createdAt: string | null }[]>({
+  const { data: users, isLoading } = useQuery<{ id: number; username: string; email: string; balance: string; balances: UserBalance[]; createdAt: string | null }[]>({
     queryKey: ["/api/admin/users"],
     queryFn: async () => {
       const res = await fetch("/api/admin/users", {
@@ -350,11 +353,11 @@ function UsersTab({ token }: { token: string }) {
   });
 
   const balanceMutation = useMutation({
-    mutationFn: async ({ userId, balance }: { userId: number; balance: string }) => {
+    mutationFn: async ({ userId, coinName, balance }: { userId: number; coinName: string; balance: string }) => {
       const res = await fetch("/api/admin/users/balance", {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ userId, balance }),
+        body: JSON.stringify({ userId, coinName, balance }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
@@ -375,7 +378,7 @@ function UsersTab({ token }: { token: string }) {
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-bold mb-1">Manage Users</h2>
-        <p className="text-sm text-[#8899aa]">View registered users and set their balance.</p>
+        <p className="text-sm text-[#8899aa]">View registered users and set per-coin balances.</p>
       </div>
 
       {isLoading ? (
@@ -393,6 +396,7 @@ function UsersTab({ token }: { token: string }) {
         <div className="space-y-3">
           {users.map((u) => {
             const isEditing = editingUserId === u.id;
+            const balances = u.balances || [];
 
             return (
               <div key={u.id} className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-3" data-testid={`card-user-${u.id}`}>
@@ -408,7 +412,12 @@ function UsersTab({ token }: { token: string }) {
                   </div>
                   {!isEditing && (
                     <button
-                      onClick={() => { setEditingUserId(u.id); setEditBalance(u.balance); }}
+                      onClick={() => {
+                        setEditingUserId(u.id);
+                        setEditCoin("USDT");
+                        const usdtBal = balances.find(b => b.coinName === "USDT");
+                        setEditBalance(usdtBal?.balance || "0");
+                      }}
                       className="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-[#8899aa]"
                       data-testid={`button-edit-balance-${u.id}`}
                     >
@@ -417,38 +426,76 @@ function UsersTab({ token }: { token: string }) {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-[#8899aa]">Balance</span>
-                  <span className="text-sm font-bold text-cyan-400" data-testid={`text-user-balance-${u.id}`}>
-                    ${parseFloat(u.balance || "0").toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
+                <div className="space-y-1.5">
+                  {balances.map((bal) => {
+                    const meta = COIN_ICONS[bal.coinName];
+                    if (!meta) return null;
+                    const Icon = meta.icon;
+                    const amount = parseFloat(bal.balance || "0");
+                    return (
+                      <div key={bal.coinName} className="flex items-center justify-between" data-testid={`text-user-balance-${u.id}-${bal.coinName}`}>
+                        <div className="flex items-center gap-1.5">
+                          <Icon className="w-3.5 h-3.5" style={{ color: meta.color }} />
+                          <span className="text-xs text-[#8899aa]">{bal.coinName}</span>
+                        </div>
+                        <span className="text-xs font-bold text-white tabular-nums">
+                          {amount > 0 ? amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 }) : "0.00"}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {isEditing && (
-                  <div className="space-y-3 pt-1">
+                  <div className="space-y-3 pt-1 border-t border-white/5">
                     <div className="space-y-2">
-                      <Label className="text-xs text-[#8899aa]">Set Balance (USD)</Label>
-                      <div className="relative">
-                        <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#556677]" />
-                        <Input
-                          type="text"
-                          value={editBalance}
-                          onChange={(e) => setEditBalance(e.target.value)}
-                          placeholder="0.00"
-                          className="pl-8 bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
-                          data-testid={`input-balance-${u.id}`}
-                        />
+                      <Label className="text-xs text-[#8899aa]">Select Coin</Label>
+                      <div className="flex gap-1.5 flex-wrap">
+                        {ADMIN_COINS.map((coin) => {
+                          const meta = COIN_ICONS[coin];
+                          const Icon = meta.icon;
+                          return (
+                            <button
+                              key={coin}
+                              onClick={() => {
+                                setEditCoin(coin);
+                                const coinBal = balances.find(b => b.coinName === coin);
+                                setEditBalance(coinBal?.balance || "0");
+                              }}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                                editCoin === coin
+                                  ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400"
+                                  : "bg-[#0a1628] border-white/5 text-[#8899aa]"
+                              }`}
+                              data-testid={`button-coin-select-${u.id}-${coin}`}
+                            >
+                              <Icon className="w-3 h-3" style={{ color: meta.color }} />
+                              {coin}
+                            </button>
+                          );
+                        })}
                       </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-xs text-[#8899aa]">Set {editCoin} Balance</Label>
+                      <Input
+                        type="text"
+                        value={editBalance}
+                        onChange={(e) => setEditBalance(e.target.value)}
+                        placeholder="0.00"
+                        className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                        data-testid={`input-balance-${u.id}`}
+                      />
                     </div>
                     <div className="flex gap-2">
                       <Button
                         size="sm"
-                        onClick={() => balanceMutation.mutate({ userId: u.id, balance: editBalance })}
+                        onClick={() => balanceMutation.mutate({ userId: u.id, coinName: editCoin, balance: editBalance })}
                         disabled={!editBalance || balanceMutation.isPending}
                         className="flex-1 bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
                         data-testid={`button-save-balance-${u.id}`}
                       >
-                        {balanceMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Balance"}
+                        {balanceMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : `Save ${editCoin} Balance`}
                       </Button>
                       <button
                         onClick={() => { setEditingUserId(null); setEditBalance(""); }}
@@ -1132,14 +1179,14 @@ function TradesTab({ token }: { token: string }) {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold">${bet.toFixed(2)}</p>
+                    <p className="text-sm font-bold">{bet} {trade.coinName}</p>
                     <p className="text-[10px] text-[#8899aa]">{trade.duration}s &bull; {trade.profitPercent}%</p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between text-[10px]">
                   <span className="text-[#8899aa]">
-                    Win: <span className="text-emerald-400">+${potentialResult.toFixed(2)}</span> &bull; Loss: <span className="text-red-400">-${potentialResult.toFixed(2)}</span>
+                    Win: <span className="text-emerald-400">+{potentialResult.toFixed(8)} {trade.coinName}</span> &bull; Loss: <span className="text-red-400">-{potentialResult.toFixed(8)} {trade.coinName}</span>
                   </span>
                   <span className={`font-bold ${remaining > 10 ? "text-amber-400" : "text-red-400"}`}>
                     {remaining > 0 ? `${remaining}s left` : "Expired"}

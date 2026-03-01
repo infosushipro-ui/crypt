@@ -1,6 +1,6 @@
 # KRYPTX - Crypto Platform
 
-A mobile-first PERN stack crypto application with JWT authentication, admin panel, wallet management, user balance system, real-time market charts, and customer support chat. Dark-themed KRYPTX branding.
+A mobile-first PERN stack crypto application with JWT authentication, admin panel, wallet management, multi-coin balance system, real-time market charts, trading/betting game, coin swap/transfer, and customer support chat. Dark-themed KRYPTX branding.
 
 ## Tech Stack
 
@@ -8,7 +8,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - **Backend**: Express.js, Node.js, JWT (jsonwebtoken), bcryptjs
 - **Database**: PostgreSQL with Drizzle ORM
 - **Auth**: JWT-based with bcrypt password hashing, role-based (user/admin)
-- **Market Data**: CoinGecko free API for real-time prices and OHLC candlestick data
+- **Market Data**: CoinGecko free API for real-time prices, OHLC candlestick data, and exchange rates
 
 ## Features
 
@@ -16,24 +16,28 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - User signup/login with JWT authentication (email + username must be unique)
 - Role-based access control: admin can't use client login, clients can't use admin login
 - User dashboard with bottom sticky navbar (Home, Market, Trade, Asset)
-- User balance displayed on dashboard (admin-managed)
-- Service grid: Recharge (links to /recharge coin list), Withdraw, Loan, Smart Contract, NFT, Customer Support
+- Multi-coin balance system: BTC, ETH, USDT, USDC, DOGE (per-coin balances, admin-managed)
+- Service grid: Recharge (links to /recharge coin list), Transfer, Loan, Smart Contract, NFT, Customer Support
+- Coin swap/transfer: convert between coins using real-time CoinGecko rates with network fees (BTC=0.0005, ETH=0.005, USDT=1, USDC=1, DOGE=2)
 - Profile dropdown with Account Settings (change username, password, email)
 - Customer Support chat: users message admin, admin sees conversations with unread badges
 - Recharge flow: /recharge shows coin list → /recharge/:coin shows wallet address + supported networks
 - Market tab: coin list → click to see real-time price, 24h change, and candlestick chart (1D/7D/30D/90D)
 - Admin panel at /admin with sidebar navigation:
   - Dashboard overview
-  - Manage Users (view users, set balances)
+  - Manage Users (view users, set per-coin balances with coin selector)
   - Messages (user conversations with unread notification badges)
+  - Manage Trades (view pending trades with coin info, Win/Loss buttons)
   - Change username / Change password
   - Manage wallets: edit address + free-text network input (add/remove any network name)
   - View wallet change history
 - Forgot password with token-based reset
 - Trade/betting game system:
   - Users choose Buy More or Sell Less prediction
+  - Select coin to bet with (BTC, ETH, USDT, USDC, DOGE)
   - 8 duration options: 30s(20%), 60s(25%), 90s(30%), 120s(35%), 180s(40%), 240s(45%), 360s(50%), 480s(55%)
-  - Balance deducted when placing trade; returned + profit on win, lost on loss
+  - Per-coin balance deducted when placing trade; returned + profit on win, lost on loss
+  - Demo candlestick chart on waiting/result screens (green candles = win direction, red candles = loss direction)
   - Admin decides win/loss for each trade; auto-loss if admin doesn't decide before expiry
   - Server-side 5s interval auto-expires trades
   - Countdown timer with circular progress indicator on user side
@@ -41,35 +45,37 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 
 ## Database Schema
 
-- **users**: id, username, email, password (hashed), role, balance (numeric), resetToken, resetTokenExpiry, createdAt
+- **users**: id, username, email, password (hashed), role, balance (legacy numeric), resetToken, resetTokenExpiry, createdAt
+- **user_balances**: id, userId, coinName (BTC/ETH/USDT/USDC/DOGE), balance (numeric 18,8)
+- **transfer_logs**: id, userId, fromCoin, toCoin, fromAmount, toAmount, rate, fee, createdAt
 - **wallets**: id, coinName, walletAddress, networks (text array), updatedAt
 - **wallet_change_logs**: id, coinName, oldAddress, newAddress, changedAt
 - **messages**: id, senderId, receiverId, content, isRead, createdAt
-- **trades**: id, userId, tradeType (buy/sell), duration, profitPercent, betAmount, status (pending/win/loss), adminDecision (win/loss), resultAmount, expiresAt, createdAt, resolvedAt
+- **trades**: id, userId, tradeType (buy/sell), coinName, duration, profitPercent, betAmount (18,8), status (pending/win/loss), adminDecision (win/loss), resultAmount (18,8), expiresAt, createdAt, resolvedAt
 
 ## Project Structure
 
 ```
 client/src/
-  lib/auth.tsx              - Auth context provider (includes balance in user type)
+  lib/auth.tsx              - Auth context provider (includes balances array in user type)
   pages/landing.tsx         - KRYPTX branded landing page (dark theme)
-  pages/dashboard.tsx       - User dashboard with bottom navbar, balance card, service grid, market charts, profile dropdown, settings modal, chat dialog
+  pages/dashboard.tsx       - User dashboard with bottom navbar, multi-coin balances, service grid, market charts, trade with coin selection + demo candlestick chart, profile dropdown, settings modal, chat dialog
   pages/login.tsx           - User login page (blocks admin accounts)
   pages/signup.tsx          - User signup page
   pages/forgot-password.tsx - Password reset flow
   pages/recharge.tsx        - Coin listing for recharge
   pages/recharge-detail.tsx - Coin wallet address + networks detail
-  pages/admin.tsx           - Admin login + panel (dashboard, users, messages, wallets with network input, settings)
+  pages/admin.tsx           - Admin login + panel (dashboard, users with per-coin balance management, messages, trades with coin info, wallets with network input, settings)
 
 server/
   auth.ts                   - JWT middleware, password hashing
   db.ts                     - Database connection
-  routes.ts                 - All API endpoints
+  routes.ts                 - All API endpoints (auth, balances, transfers, exchange-rate, trades, admin)
   seed.ts                   - Database seeding (admin user + wallet data)
-  storage.ts                - Database storage layer
+  storage.ts                - Database storage layer (includes per-coin balance, transfer, trade methods)
 
 shared/
-  schema.ts                 - Drizzle schema + Zod validation
+  schema.ts                 - Drizzle schema (7 tables) + Zod validation schemas + types
 ```
 
 ## Routes
@@ -85,19 +91,22 @@ shared/
 
 ## API Endpoints
 
-- POST /api/auth/signup, /api/auth/login - returns user with balance
-- GET /api/auth/me - returns user with balance
+- POST /api/auth/signup, /api/auth/login - returns user with balances array
+- GET /api/auth/me - returns user with balances array
 - PUT /api/auth/change-username, /api/auth/change-password, /api/auth/change-email
+- GET /api/balances - get current user's all coin balances
+- GET /api/exchange-rate?from=X&to=Y - get real-time rate + fee between two coins
+- POST /api/transfers - swap coins (fromCoin, toCoin, amount) with CoinGecko rates + network fees
 - GET /api/wallets, /api/wallets/:coin
 - PUT /api/admin/wallets/:coin (admin only)
 - GET /api/admin/wallet-logs (admin only)
-- GET /api/admin/users (admin only - list non-admin users)
-- PUT /api/admin/users/balance (admin only - set user balance)
+- GET /api/admin/users (admin only - list non-admin users with balances)
+- PUT /api/admin/users/balance (admin only - set user per-coin balance: userId, coinName, balance)
 - POST /api/messages/send, GET /api/messages/my-conversation
 - GET /api/messages/conversation/:userId, GET /api/admin/conversations
-- POST /api/trades (create trade - deducts balance)
+- POST /api/trades (create trade with coinName - deducts per-coin balance)
 - GET /api/trades/active (get user's current/latest trade)
-- GET /api/admin/trades (admin - list pending trades)
+- GET /api/admin/trades (admin - list pending trades with coin info)
 - PUT /api/admin/trades/:id/decide (admin - set win/loss decision)
 
 ## Admin Credentials (seeded)

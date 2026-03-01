@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType, Message, Trade } from "@shared/schema";
+import type { Wallet as WalletType, Message, Trade, UserBalance } from "@shared/schema";
 
 const COIN_META: Record<string, { icon: any; color: string; label: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A", label: "Bitcoin" },
@@ -159,6 +159,7 @@ export default function DashboardPage() {
             wallets={wallets}
             isLoading={isLoading}
             onOpenChat={() => setChatOpen(true)}
+            setActiveTab={setActiveTab}
           />
         )}
         {activeTab === "market" && (
@@ -217,17 +218,19 @@ function HomeTab({
   wallets,
   isLoading,
   onOpenChat,
+  setActiveTab,
 }: {
   user: any;
   wallets: WalletType[] | undefined;
   isLoading: boolean;
   onOpenChat: () => void;
+  setActiveTab: (tab: Tab) => void;
 }) {
   const [, setLocation] = useLocation();
 
   const SERVICES_ROW1 = [
     { label: "Recharge", icon: Rocket, color: "#F59E0B", action: () => setLocation("/recharge") },
-    { label: "Withdraw", icon: Landmark, color: "#10B981" },
+    { label: "Transfer", icon: ArrowLeftRight, color: "#10B981", action: () => setActiveTab("trade") },
     { label: "Loan", icon: HandCoins, color: "#8B5CF6" },
   ];
 
@@ -254,15 +257,29 @@ function HomeTab({
         className="rounded-2xl bg-gradient-to-br from-cyan-500/20 via-[#111d32] to-[#111d32] border border-cyan-500/10 p-5"
         data-testid="card-balance"
       >
-        <p className="text-xs text-[#8899aa] mb-1">Total Balance</p>
-        <p className="text-3xl font-bold text-white" data-testid="text-balance">
-          $
-          {parseFloat(user.balance || "0").toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
+        <p className="text-xs text-[#8899aa] mb-2">My Balances</p>
+        <div className="space-y-2">
+          {(user.balances || []).map((bal: UserBalance) => {
+            const meta = COIN_META[bal.coinName];
+            if (!meta) return null;
+            const Icon = meta.icon;
+            const amount = parseFloat(bal.balance || "0");
+            return (
+              <div key={bal.coinName} className="flex items-center justify-between" data-testid={`balance-${bal.coinName}`}>
+                <div className="flex items-center gap-2">
+                  <Icon className="w-4 h-4" style={{ color: meta.color }} />
+                  <span className="text-xs text-[#8899aa]">{bal.coinName}</span>
+                </div>
+                <span className="text-sm font-bold text-white tabular-nums">
+                  {amount > 0 ? amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 }) : "0.00"}
+                </span>
+              </div>
+            );
           })}
-        </p>
-        <p className="text-[11px] text-[#556677] mt-1">USD</p>
+          {(!user.balances || user.balances.length === 0) && (
+            <p className="text-xs text-[#556677]">No balances yet</p>
+          )}
+        </div>
       </div>
       <div>
         <div className="grid grid-cols-3 gap-3 mb-3">
@@ -615,11 +632,81 @@ const DURATION_OPTIONS = [
   { seconds: 480, profit: 55 },
 ];
 
+const COINS = ["BTC", "ETH", "USDT", "USDC", "DOGE"] as const;
+
+function generateDemoCandles(count: number, direction: "up" | "down") {
+  const candles: { o: number; h: number; l: number; c: number }[] = [];
+  let base = 100;
+  for (let i = 0; i < count; i++) {
+    const trend = direction === "up" ? 1 : -1;
+    const drift = trend * (Math.random() * 3 + 0.5);
+    const volatility = Math.random() * 4 + 1;
+    const open = base;
+    const close = base + drift;
+    const high = Math.max(open, close) + Math.random() * volatility;
+    const low = Math.min(open, close) - Math.random() * volatility;
+    candles.push({ o: open, h: high, l: low, c: close });
+    base = close;
+  }
+  return candles;
+}
+
+function DemoCandleChart({ direction }: { direction: "up" | "down" }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const candles = generateDemoCandles(20, direction);
+    const allValues = candles.flatMap((c) => [c.h, c.l]);
+    const minVal = Math.min(...allValues);
+    const maxVal = Math.max(...allValues);
+    const range = maxVal - minVal || 1;
+    const pad = 10;
+    const candleW = (w - pad * 2) / candles.length;
+
+    const yScale = (val: number) => pad + ((maxVal - val) / range) * (h - pad * 2);
+
+    candles.forEach((c, i) => {
+      const x = pad + i * candleW + candleW / 2;
+      const isGreen = c.c >= c.o;
+      const color = isGreen ? "#10B981" : "#EF4444";
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, yScale(c.h));
+      ctx.lineTo(x, yScale(c.l));
+      ctx.stroke();
+
+      const bodyTop = yScale(Math.max(c.o, c.c));
+      const bodyBot = yScale(Math.min(c.o, c.c));
+      const bodyH = Math.max(bodyBot - bodyTop, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(x - candleW * 0.3, bodyTop, candleW * 0.6, bodyH);
+    });
+  }, [direction]);
+
+  return <canvas ref={canvasRef} className="w-full h-32 rounded-lg" style={{ background: "#0a1628" }} data-testid="canvas-demo-candles" />;
+}
+
 type TradeStep = "choose" | "configure" | "waiting" | "result";
 
 function TradeTab({ user, token }: { user: any; token: string }) {
   const [step, setStep] = useState<TradeStep>("choose");
   const [tradeType, setTradeType] = useState<"buy" | "sell" | null>(null);
+  const [selectedCoin, setSelectedCoin] = useState<string>("USDT");
   const [duration, setDuration] = useState<number | null>(null);
   const [betAmount, setBetAmount] = useState("");
   const [activeTrade, setActiveTrade] = useState<Trade | null>(null);
@@ -627,6 +714,11 @@ function TradeTab({ user, token }: { user: any; token: string }) {
   const [resultTrade, setResultTrade] = useState<Trade | null>(null);
   const { toast } = useToast();
   const { updateUser } = useAuth();
+
+  const getCoinBalance = (coin: string) => {
+    const bal = (user.balances || []).find((b: UserBalance) => b.coinName === coin);
+    return parseFloat(bal?.balance || "0");
+  };
 
   useEffect(() => {
     const checkActive = async () => {
@@ -681,16 +773,16 @@ function TradeTab({ user, token }: { user: any; token: string }) {
   }, [step, activeTrade, token, updateUser]);
 
   const submitTrade = async () => {
-    if (!tradeType || !duration || !betAmount) return;
+    if (!tradeType || !duration || !betAmount || !selectedCoin) return;
 
     const bet = parseFloat(betAmount);
-    const balance = parseFloat(user.balance || "0");
+    const balance = getCoinBalance(selectedCoin);
     if (bet <= 0) {
       toast({ title: "Error", description: "Enter a valid amount", variant: "destructive" });
       return;
     }
     if (bet > balance) {
-      toast({ title: "Insufficient Balance", description: `Your balance is $${balance.toFixed(2)}. You cannot bet more than this.`, variant: "destructive" });
+      toast({ title: "Insufficient Balance", description: `Your ${selectedCoin} balance is ${balance}. You cannot bet more than this.`, variant: "destructive" });
       return;
     }
 
@@ -698,7 +790,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
       const res = await fetch("/api/trades", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ tradeType, duration, betAmount }),
+        body: JSON.stringify({ tradeType, coinName: selectedCoin, duration, betAmount }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -761,9 +853,10 @@ function TradeTab({ user, token }: { user: any; token: string }) {
 
   if (step === "configure") {
     const selectedProfit = DURATION_OPTIONS.find((d) => d.seconds === duration)?.profit;
-    const balance = parseFloat(user.balance || "0");
+    const balance = getCoinBalance(selectedCoin);
     const betVal = parseFloat(betAmount) || 0;
     const isBuyType = tradeType === "buy";
+    const coinMeta = COIN_META[selectedCoin];
 
     return (
       <div className="py-6 space-y-5">
@@ -775,7 +868,32 @@ function TradeTab({ user, token }: { user: any; token: string }) {
             <h2 className="text-lg font-bold">
               {isBuyType ? <span className="text-emerald-400">Buy More</span> : <span className="text-red-400">Sell Less</span>}
             </h2>
-            <p className="text-xs text-[#8899aa]">Select duration and enter amount</p>
+            <p className="text-xs text-[#8899aa]">Select coin, duration and enter amount</p>
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs text-[#8899aa] font-medium mb-2">Select Coin</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {COINS.map((coin) => {
+              const meta = COIN_META[coin];
+              const Icon = meta.icon;
+              return (
+                <button
+                  key={coin}
+                  onClick={() => setSelectedCoin(coin)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
+                    selectedCoin === coin
+                      ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400"
+                      : "bg-[#111d32] border-white/5 text-[#8899aa]"
+                  }`}
+                  data-testid={`button-coin-${coin}`}
+                >
+                  <Icon className="w-3.5 h-3.5" style={{ color: meta.color }} />
+                  {coin}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -809,20 +927,17 @@ function TradeTab({ user, token }: { user: any; token: string }) {
         )}
 
         <div className="space-y-2">
-          <Label className="text-xs text-[#8899aa]">Bet Amount (USD)</Label>
-          <div className="relative">
-            <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#556677]" />
-            <Input
-              type="number"
-              value={betAmount}
-              onChange={(e) => setBetAmount(e.target.value)}
-              placeholder="0.00"
-              className="pl-8 bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
-              data-testid="input-bet-amount"
-            />
-          </div>
+          <Label className="text-xs text-[#8899aa]">Bet Amount ({selectedCoin})</Label>
+          <Input
+            type="number"
+            value={betAmount}
+            onChange={(e) => setBetAmount(e.target.value)}
+            placeholder="0.00"
+            className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-bet-amount"
+          />
           <div className="flex items-center justify-between">
-            <p className="text-[10px] text-[#556677]">Available: ${balance.toFixed(2)}</p>
+            <p className="text-[10px] text-[#556677]">Available: {balance} {selectedCoin}</p>
             {betVal > balance && (
               <p className="text-[10px] text-red-400 font-medium">Exceeds balance</p>
             )}
@@ -858,18 +973,21 @@ function TradeTab({ user, token }: { user: any; token: string }) {
     const isBuyType = activeTrade.tradeType === "buy";
     const minutes = Math.floor(countdown / 60);
     const seconds = countdown % 60;
+    const coin = activeTrade.coinName || "USDT";
 
     return (
-      <div className="py-6 space-y-6">
+      <div className="py-6 space-y-4">
         <div className="text-center">
           <h2 className="text-lg font-bold mb-1">Trade In Progress</h2>
           <p className="text-xs text-[#8899aa]">
-            {isBuyType ? "Buy More" : "Sell Less"} &bull; ${parseFloat(activeTrade.betAmount).toFixed(2)} &bull; {activeTrade.duration}s
+            {isBuyType ? "Buy More" : "Sell Less"} &bull; {parseFloat(activeTrade.betAmount)} {coin} &bull; {activeTrade.duration}s
           </p>
         </div>
 
-        <div className="flex flex-col items-center justify-center py-8">
-          <div className="relative w-36 h-36">
+        <DemoCandleChart direction={isBuyType ? "up" : "down"} />
+
+        <div className="flex flex-col items-center justify-center py-4">
+          <div className="relative w-28 h-28">
             <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
               <circle cx="60" cy="60" r="52" fill="none" stroke="#111d32" strokeWidth="8" />
               <circle
@@ -883,7 +1001,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-3xl font-bold tabular-nums" data-testid="text-countdown">
+              <span className="text-2xl font-bold tabular-nums" data-testid="text-countdown">
                 {minutes}:{seconds.toString().padStart(2, "0")}
               </span>
               <span className="text-[10px] text-[#8899aa]">remaining</span>
@@ -900,7 +1018,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
           </div>
           <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
             <span className="text-xs text-[#8899aa]">Bet Amount</span>
-            <span className="text-xs font-bold text-white">${parseFloat(activeTrade.betAmount).toFixed(2)}</span>
+            <span className="text-xs font-bold text-white">{parseFloat(activeTrade.betAmount)} {coin}</span>
           </div>
           <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
             <span className="text-xs text-[#8899aa]">Win/Loss %</span>
@@ -919,22 +1037,25 @@ function TradeTab({ user, token }: { user: any; token: string }) {
   if (step === "result" && resultTrade) {
     const isWin = resultTrade.status === "win";
     const amount = Math.abs(parseFloat(resultTrade.resultAmount || "0"));
+    const coin = resultTrade.coinName || "USDT";
 
     return (
-      <div className="py-6 space-y-6">
-        <div className="flex flex-col items-center justify-center py-8">
-          <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-4 ${isWin ? "bg-emerald-500/20" : "bg-red-500/20"}`}>
+      <div className="py-6 space-y-4">
+        <DemoCandleChart direction={isWin ? "up" : "down"} />
+
+        <div className="flex flex-col items-center justify-center py-4">
+          <div className={`w-16 h-16 rounded-full flex items-center justify-center mb-3 ${isWin ? "bg-emerald-500/20" : "bg-red-500/20"}`}>
             {isWin ? (
-              <TrendingUp className="w-10 h-10 text-emerald-400" />
+              <TrendingUp className="w-8 h-8 text-emerald-400" />
             ) : (
-              <TrendingUp className="w-10 h-10 text-red-400 rotate-180" />
+              <TrendingUp className="w-8 h-8 text-red-400 rotate-180" />
             )}
           </div>
           <h2 className={`text-2xl font-bold ${isWin ? "text-emerald-400" : "text-red-400"}`} data-testid="text-trade-result">
             {isWin ? "You Won!" : "You Lost"}
           </h2>
-          <p className={`text-lg font-bold mt-2 ${isWin ? "text-emerald-400" : "text-red-400"}`} data-testid="text-trade-amount">
-            {isWin ? "+" : "-"}${amount.toFixed(2)}
+          <p className={`text-lg font-bold mt-1 ${isWin ? "text-emerald-400" : "text-red-400"}`} data-testid="text-trade-amount">
+            {isWin ? "+" : "-"}{amount.toFixed(8)} {coin}
           </p>
           <p className="text-xs text-[#8899aa] mt-1">
             {resultTrade.tradeType === "buy" ? "Buy More" : "Sell Less"} &bull; {resultTrade.duration}s &bull; {resultTrade.profitPercent}%
@@ -944,12 +1065,12 @@ function TradeTab({ user, token }: { user: any; token: string }) {
         <div className="space-y-2">
           <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
             <span className="text-xs text-[#8899aa]">Bet Amount</span>
-            <span className="text-xs font-bold text-white">${parseFloat(resultTrade.betAmount).toFixed(2)}</span>
+            <span className="text-xs font-bold text-white">{parseFloat(resultTrade.betAmount)} {coin}</span>
           </div>
           <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
             <span className="text-xs text-[#8899aa]">Result</span>
             <span className={`text-xs font-bold ${isWin ? "text-emerald-400" : "text-red-400"}`}>
-              {isWin ? `+$${amount.toFixed(2)}` : `-$${amount.toFixed(2)}`}
+              {isWin ? `+${amount.toFixed(8)}` : `-${amount.toFixed(8)}`} {coin}
             </span>
           </div>
         </div>

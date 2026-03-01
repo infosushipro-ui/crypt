@@ -40,16 +40,36 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const userBalances = pgTable("user_balances", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  coinName: text("coin_name").notNull(),
+  balance: numeric("balance", { precision: 18, scale: 8 }).notNull().default("0"),
+});
+
+export const transferLogs = pgTable("transfer_logs", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  fromCoin: text("from_coin").notNull(),
+  toCoin: text("to_coin").notNull(),
+  fromAmount: numeric("from_amount", { precision: 18, scale: 8 }).notNull(),
+  toAmount: numeric("to_amount", { precision: 18, scale: 8 }).notNull(),
+  rate: numeric("rate", { precision: 18, scale: 8 }).notNull(),
+  fee: numeric("fee", { precision: 18, scale: 8 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const trades = pgTable("trades", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull(),
   tradeType: text("trade_type").notNull(),
+  coinName: text("coin_name").notNull().default("USDT"),
   duration: integer("duration").notNull(),
   profitPercent: integer("profit_percent").notNull(),
-  betAmount: numeric("bet_amount", { precision: 12, scale: 2 }).notNull(),
+  betAmount: numeric("bet_amount", { precision: 18, scale: 8 }).notNull(),
   status: text("status").notNull().default("pending"),
   adminDecision: text("admin_decision"),
-  resultAmount: numeric("result_amount", { precision: 12, scale: 2 }),
+  resultAmount: numeric("result_amount", { precision: 18, scale: 8 }),
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   resolvedAt: timestamp("resolved_at"),
@@ -107,17 +127,25 @@ export const sendMessageSchema = z.object({
 
 export const updateBalanceSchema = z.object({
   userId: z.number().int().positive(),
-  balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid amount format"),
+  coinName: z.enum(["BTC", "ETH", "USDT", "USDC", "DOGE"]),
+  balance: z.string().regex(/^\d+(\.\d{1,8})?$/, "Invalid amount format"),
 });
 
 export const createTradeSchema = z.object({
   tradeType: z.enum(["buy", "sell"]),
+  coinName: z.enum(["BTC", "ETH", "USDT", "USDC", "DOGE"]),
   duration: z.number().int().refine((v) => [30, 60, 90, 120, 180, 240, 360, 480].includes(v), "Invalid duration"),
-  betAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid amount format"),
+  betAmount: z.string().regex(/^\d+(\.\d{1,8})?$/, "Invalid amount format"),
 });
 
 export const adminDecideTradeSchema = z.object({
   decision: z.enum(["win", "loss"]),
+});
+
+export const transferSchema = z.object({
+  fromCoin: z.enum(["BTC", "ETH", "USDT", "USDC", "DOGE"]),
+  toCoin: z.enum(["BTC", "ETH", "USDT", "USDC", "DOGE"]),
+  amount: z.string().regex(/^\d+(\.\d{1,8})?$/, "Invalid amount format"),
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -126,3 +154,5 @@ export type Wallet = typeof wallets.$inferSelect;
 export type WalletChangeLog = typeof walletChangeLogs.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
+export type UserBalance = typeof userBalances.$inferSelect;
+export type TransferLog = typeof transferLogs.$inferSelect;

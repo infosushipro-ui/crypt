@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword } from "./auth";
-import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema } from "@shared/schema";
+import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema, transferSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
 
@@ -39,8 +39,11 @@ export async function registerRoutes(
         role: "user",
       });
 
+      await storage.initUserBalances(user.id);
+
       const token = generateToken(user.id, user.role);
-      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance } });
+      const balances = await storage.getUserBalances(user.id);
+      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, balances } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -64,8 +67,10 @@ export async function registerRoutes(
         return res.status(401).json({ message: "Invalid credentials" });
       }
 
+      await storage.initUserBalances(user.id);
       const token = generateToken(user.id, user.role);
-      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance } });
+      const balances = await storage.getUserBalances(user.id);
+      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, balances } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -77,7 +82,9 @@ export async function registerRoutes(
       if (!user) {
         return res.status(404).json({ message: "User not found" });
       }
-      return res.json({ id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance });
+      await storage.initUserBalances(user.id);
+      const balances = await storage.getUserBalances(user.id);
+      return res.json({ id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, balances });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -319,9 +326,15 @@ export async function registerRoutes(
   app.get("/api/admin/users", authenticateToken, requireAdmin, async (_req, res) => {
     try {
       const allUsers = await storage.getAllUsers();
-      const safeUsers = allUsers
-        .filter((u) => u.role !== "admin")
-        .map((u) => ({ id: u.id, username: u.username, email: u.email, balance: u.balance, createdAt: u.createdAt }));
+      const safeUsers = await Promise.all(
+        allUsers
+          .filter((u) => u.role !== "admin")
+          .map(async (u) => {
+            await storage.initUserBalances(u.id);
+            const balances = await storage.getUserBalances(u.id);
+            return { id: u.id, username: u.username, email: u.email, balance: u.balance, balances, createdAt: u.createdAt };
+          })
+      );
       return res.json(safeUsers);
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
@@ -344,8 +357,103 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Cannot modify admin balance" });
       }
 
-      await storage.updateBalance(parsed.data.userId, parsed.data.balance);
+      await storage.setUserBalance(parsed.data.userId, parsed.data.coinName, parsed.data.balance);
       return res.json({ message: "Balance updated successfully" });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/balances", authenticateToken, async (req, res) => {
+    try {
+      await storage.initUserBalances(req.user!.userId);
+      const balances = await storage.getUserBalances(req.user!.userId);
+      return res.json(balances);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  const COINGECKO_IDS: Record<string, string> = {
+    BTC: "bitcoin", ETH: "ethereum", USDT: "tether", USDC: "usd-coin", DOGE: "dogecoin",
+  };
+
+  const NETWORK_FEES: Record<string, number> = {
+    BTC: 0.0005, ETH: 0.005, USDT: 1, USDC: 1, DOGE: 2,
+  };
+
+  app.get("/api/exchange-rate", authenticateToken, async (req, res) => {
+    try {
+      const from = (req.query.from as string || "").toUpperCase();
+      const to = (req.query.to as string || "").toUpperCase();
+      if (!COINGECKO_IDS[from] || !COINGECKO_IDS[to]) {
+        return res.status(400).json({ message: "Invalid coin" });
+      }
+      const geckoIds = `${COINGECKO_IDS[from]},${COINGECKO_IDS[to]}`;
+      const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${geckoIds}&vs_currencies=usd`);
+      const data = await response.json() as Record<string, { usd: number }>;
+      const fromUsd = data[COINGECKO_IDS[from]]?.usd || 0;
+      const toUsd = data[COINGECKO_IDS[to]]?.usd || 0;
+      if (!fromUsd || !toUsd) {
+        return res.status(500).json({ message: "Unable to fetch exchange rates" });
+      }
+      const rate = fromUsd / toUsd;
+      const fee = NETWORK_FEES[from] || 0;
+      return res.json({ from, to, rate, fromUsd, toUsd, fee, feeCoin: from });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/transfers", authenticateToken, async (req, res) => {
+    try {
+      const parsed = transferSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+
+      const { fromCoin, toCoin, amount } = parsed.data;
+      if (fromCoin === toCoin) {
+        return res.status(400).json({ message: "Cannot transfer to the same coin" });
+      }
+
+      const userId = req.user!.userId;
+      await storage.initUserBalances(userId);
+      const fromBalance = await storage.getUserBalance(userId, fromCoin);
+      const fromBal = parseFloat(fromBalance?.balance || "0");
+      const sendAmount = parseFloat(amount);
+
+      if (sendAmount <= 0) return res.status(400).json({ message: "Amount must be greater than 0" });
+
+      const fee = NETWORK_FEES[fromCoin] || 0;
+      const totalDeduction = sendAmount + fee;
+      if (totalDeduction > fromBal) {
+        return res.status(400).json({ message: `Insufficient ${fromCoin} balance. Need ${totalDeduction} (${sendAmount} + ${fee} fee) but have ${fromBal}` });
+      }
+
+      const geckoIds = `${COINGECKO_IDS[fromCoin]},${COINGECKO_IDS[toCoin]}`;
+      const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${geckoIds}&vs_currencies=usd`);
+      const data = await response.json() as Record<string, { usd: number }>;
+      const fromUsd = data[COINGECKO_IDS[fromCoin]]?.usd;
+      const toUsd = data[COINGECKO_IDS[toCoin]]?.usd;
+      if (!fromUsd || !toUsd) {
+        return res.status(500).json({ message: "Unable to fetch exchange rates" });
+      }
+
+      const rate = fromUsd / toUsd;
+      const receiveAmount = sendAmount * rate;
+
+      const newFromBal = (fromBal - totalDeduction).toFixed(8);
+      const toBalance = await storage.getUserBalance(userId, toCoin);
+      const toBal = parseFloat(toBalance?.balance || "0");
+      const newToBal = (toBal + receiveAmount).toFixed(8);
+
+      await storage.setUserBalance(userId, fromCoin, newFromBal);
+      await storage.setUserBalance(userId, toCoin, newToBal);
+      await storage.createTransferLog(userId, fromCoin, toCoin, sendAmount.toFixed(8), receiveAmount.toFixed(8), rate.toFixed(8), fee.toFixed(8));
+
+      const balances = await storage.getUserBalances(userId);
+      return res.json({ message: "Transfer successful", fromCoin, toCoin, sent: sendAmount, received: receiveAmount, fee, rate, balances });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -359,17 +467,17 @@ export async function registerRoutes(
     if (trade.status !== "pending") return trade;
     const bet = parseFloat(trade.betAmount);
     const profitLoss = (bet * trade.profitPercent) / 100;
+    const coin = trade.coinName || "USDT";
 
     if (outcome === "win") {
-      const resolved = await storage.resolveTrade(trade.id, "win", profitLoss.toFixed(2));
-      const user = await storage.getUser(trade.userId);
-      if (user) {
-        const newBalance = parseFloat(user.balance) + bet + profitLoss;
-        await storage.updateBalance(trade.userId, newBalance.toFixed(2));
-      }
+      const resolved = await storage.resolveTrade(trade.id, "win", profitLoss.toFixed(8));
+      const coinBal = await storage.getUserBalance(trade.userId, coin);
+      const currentBal = parseFloat(coinBal?.balance || "0");
+      const newBal = (currentBal + bet + profitLoss).toFixed(8);
+      await storage.setUserBalance(trade.userId, coin, newBal);
       return resolved;
     } else {
-      const resolved = await storage.resolveTrade(trade.id, "loss", (-bet).toFixed(2));
+      const resolved = await storage.resolveTrade(trade.id, "loss", (-bet).toFixed(8));
       return resolved;
     }
   }
@@ -382,29 +490,29 @@ export async function registerRoutes(
       }
 
       const userId = req.user!.userId;
-      const { tradeType, duration, betAmount } = parsed.data;
+      const { tradeType, coinName, duration, betAmount } = parsed.data;
 
       const existing = await storage.getActiveTradeForUser(userId);
-      if (existing) {
+      if (existing && existing.status === "pending") {
         return res.status(400).json({ message: "You already have an active trade" });
       }
 
-      const user = await storage.getUser(userId);
-      if (!user) return res.status(404).json({ message: "User not found" });
-
       const bet = parseFloat(betAmount);
-      const balance = parseFloat(user.balance);
       if (bet <= 0) return res.status(400).json({ message: "Bet amount must be greater than 0" });
-      if (bet > balance) return res.status(400).json({ message: "Insufficient balance" });
+
+      await storage.initUserBalances(userId);
+      const coinBal = await storage.getUserBalance(userId, coinName);
+      const balance = parseFloat(coinBal?.balance || "0");
+      if (bet > balance) return res.status(400).json({ message: `Insufficient ${coinName} balance` });
 
       const profitPercent = DURATION_PROFIT[duration];
       if (!profitPercent) return res.status(400).json({ message: "Invalid duration" });
 
-      const newBalance = (balance - bet).toFixed(2);
-      await storage.updateBalance(userId, newBalance);
+      const newBal = (balance - bet).toFixed(8);
+      await storage.setUserBalance(userId, coinName, newBal);
 
       const expiresAt = new Date(Date.now() + duration * 1000);
-      const trade = await storage.createTrade(userId, tradeType, duration, profitPercent, betAmount, expiresAt);
+      const trade = await storage.createTrade(userId, tradeType, coinName, duration, profitPercent, betAmount, expiresAt);
 
       return res.json(trade);
     } catch (error: any) {

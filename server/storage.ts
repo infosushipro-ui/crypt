@@ -1,7 +1,7 @@
 import { eq, and, or, desc, sql, lt } from "drizzle-orm";
 import { db } from "./db";
-import { users, wallets, walletChangeLogs, messages, trades } from "@shared/schema";
-import type { User, Wallet, WalletChangeLog, InsertUser, Message, Trade } from "@shared/schema";
+import { users, wallets, walletChangeLogs, messages, trades, userBalances, transferLogs } from "@shared/schema";
+import type { User, Wallet, WalletChangeLog, InsertUser, Message, Trade, UserBalance, TransferLog } from "@shared/schema";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -25,6 +25,12 @@ export interface IStorage {
 
   updateBalance(id: number, balance: string): Promise<void>;
 
+  getUserBalances(userId: number): Promise<UserBalance[]>;
+  getUserBalance(userId: number, coinName: string): Promise<UserBalance | undefined>;
+  setUserBalance(userId: number, coinName: string, balance: string): Promise<UserBalance>;
+  initUserBalances(userId: number): Promise<void>;
+  createTransferLog(userId: number, fromCoin: string, toCoin: string, fromAmount: string, toAmount: string, rate: string, fee: string): Promise<TransferLog>;
+
   sendMessage(senderId: number, receiverId: number, content: string): Promise<Message>;
   getConversation(userId1: number, userId2: number): Promise<Message[]>;
   getAdminUser(): Promise<User | undefined>;
@@ -32,7 +38,7 @@ export interface IStorage {
   markMessagesAsRead(senderId: number, receiverId: number): Promise<void>;
   getAllUsers(): Promise<User[]>;
 
-  createTrade(userId: number, tradeType: string, duration: number, profitPercent: number, betAmount: string, expiresAt: Date): Promise<Trade>;
+  createTrade(userId: number, tradeType: string, coinName: string, duration: number, profitPercent: number, betAmount: string, expiresAt: Date): Promise<Trade>;
   getTradeById(id: number): Promise<Trade | undefined>;
   getActiveTradeForUser(userId: number): Promise<Trade | undefined>;
   getPendingTradesForAdmin(): Promise<Trade[]>;
@@ -89,6 +95,42 @@ export class DatabaseStorage implements IStorage {
 
   async updateBalance(id: number, balance: string): Promise<void> {
     await db.update(users).set({ balance }).where(eq(users.id, id));
+  }
+
+  async getUserBalances(userId: number): Promise<UserBalance[]> {
+    return db.select().from(userBalances).where(eq(userBalances.userId, userId));
+  }
+
+  async getUserBalance(userId: number, coinName: string): Promise<UserBalance | undefined> {
+    const [bal] = await db.select().from(userBalances).where(and(eq(userBalances.userId, userId), eq(userBalances.coinName, coinName)));
+    return bal;
+  }
+
+  async setUserBalance(userId: number, coinName: string, balance: string): Promise<UserBalance> {
+    const existing = await this.getUserBalance(userId, coinName);
+    if (existing) {
+      const [updated] = await db.update(userBalances).set({ balance }).where(and(eq(userBalances.userId, userId), eq(userBalances.coinName, coinName))).returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(userBalances).values({ userId, coinName, balance }).returning();
+      return created;
+    }
+  }
+
+  async initUserBalances(userId: number): Promise<void> {
+    const coins = ["BTC", "ETH", "USDT", "USDC", "DOGE"];
+    const existing = await this.getUserBalances(userId);
+    const existingCoins = new Set(existing.map(b => b.coinName));
+    for (const coin of coins) {
+      if (!existingCoins.has(coin)) {
+        await db.insert(userBalances).values({ userId, coinName: coin, balance: "0" });
+      }
+    }
+  }
+
+  async createTransferLog(userId: number, fromCoin: string, toCoin: string, fromAmount: string, toAmount: string, rate: string, fee: string): Promise<TransferLog> {
+    const [log] = await db.insert(transferLogs).values({ userId, fromCoin, toCoin, fromAmount, toAmount, rate, fee }).returning();
+    return log;
   }
 
   async getAllWallets(): Promise<Wallet[]> {
@@ -198,8 +240,8 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(users);
   }
 
-  async createTrade(userId: number, tradeType: string, duration: number, profitPercent: number, betAmount: string, expiresAt: Date): Promise<Trade> {
-    const [trade] = await db.insert(trades).values({ userId, tradeType, duration, profitPercent, betAmount, expiresAt }).returning();
+  async createTrade(userId: number, tradeType: string, coinName: string, duration: number, profitPercent: number, betAmount: string, expiresAt: Date): Promise<Trade> {
+    const [trade] = await db.insert(trades).values({ userId, tradeType, coinName, duration, profitPercent, betAmount, expiresAt }).returning();
     return trade;
   }
 

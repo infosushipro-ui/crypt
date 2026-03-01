@@ -1,11 +1,19 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 
+interface UserBalanceData {
+  id: number;
+  userId: number;
+  coinName: string;
+  balance: string;
+}
+
 interface AuthUser {
   id: number;
   username: string;
   email: string;
   role: string;
   balance: string;
+  balances?: UserBalanceData[];
 }
 
 interface AuthContextType {
