@@ -1,6 +1,5 @@
 import { useRoute, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Copy, CheckCircle2, Wallet, Network, AlertTriangle } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
@@ -17,8 +16,8 @@ const COIN_META: Record<string, { icon: any; color: string; label: string; descr
   DOGE: { icon: SiDogecoin, color: "#C2A633", label: "Dogecoin", description: "Community-driven cryptocurrency" },
 };
 
-export default function CoinDetailPage() {
-  const [, params] = useRoute("/research/:coin");
+export default function RechargeDetailPage() {
+  const [, params] = useRoute("/recharge/:coin");
   const coin = params?.coin?.toUpperCase() || "";
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
@@ -49,7 +48,7 @@ export default function CoinDetailPage() {
     <div className="min-h-screen bg-[#0a1628] text-white">
       <header className="sticky top-0 z-50 bg-[#0a1628]/90 backdrop-blur-lg border-b border-white/5">
         <div className="flex items-center gap-3 px-4 py-3 max-w-lg mx-auto">
-          <Link href="/research">
+          <Link href="/recharge">
             <button className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-back">
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -141,9 +140,9 @@ export default function CoinDetailPage() {
         ) : (
           <div className="text-center py-12">
             <p className="text-[#8899aa]">Coin not found</p>
-            <Link href="/research">
-              <button className="mt-4 px-6 py-2 rounded-lg bg-cyan-500 text-white text-sm font-medium" data-testid="button-back-research">
-                Back to Research
+            <Link href="/recharge">
+              <button className="mt-4 px-6 py-2 rounded-lg bg-cyan-500 text-white text-sm font-medium" data-testid="button-back-recharge">
+                Back to Recharge
               </button>
             </Link>
           </div>

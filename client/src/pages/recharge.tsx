@@ -14,7 +14,7 @@ const COIN_META: Record<string, { icon: any; color: string; label: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633", label: "Dogecoin" },
 };
 
-export default function ResearchPage() {
+export default function RechargePage() {
   const { data: wallets, isLoading } = useQuery<Wallet[]>({
     queryKey: ["/api/wallets"],
   });
@@ -23,12 +23,12 @@ export default function ResearchPage() {
     <div className="min-h-screen bg-[#0a1628] text-white">
       <header className="sticky top-0 z-50 bg-[#0a1628]/90 backdrop-blur-lg border-b border-white/5">
         <div className="flex items-center gap-3 px-4 py-3 max-w-lg mx-auto">
-          <Link href="/">
+          <Link href="/dashboard">
             <button className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-back">
               <ArrowLeft className="w-5 h-5" />
             </button>
           </Link>
-          <h1 className="font-semibold text-base">Research</h1>
+          <h1 className="font-semibold text-base">Recharge</h1>
         </div>
       </header>
 
@@ -59,7 +59,7 @@ export default function ResearchPage() {
                 return (
                   <Link
                     key={wallet.coinName}
-                    href={`/research/${wallet.coinName.toLowerCase()}`}
+                    href={`/recharge/${wallet.coinName.toLowerCase()}`}
                   >
                     <div
                       className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#111d32] border border-white/5 cursor-pointer"

@@ -10,8 +10,8 @@ import DashboardPage from "@/pages/dashboard";
 import LoginPage from "@/pages/login";
 import SignupPage from "@/pages/signup";
 import ForgotPasswordPage from "@/pages/forgot-password";
-import ResearchPage from "@/pages/research";
-import CoinDetailPage from "@/pages/coin-detail";
+import RechargePage from "@/pages/recharge";
+import RechargeDetailPage from "@/pages/recharge-detail";
 import AdminPage from "@/pages/admin";
 
 function Router() {
@@ -22,8 +22,8 @@ function Router() {
       <Route path="/login" component={LoginPage} />
       <Route path="/signup" component={SignupPage} />
       <Route path="/forgot-password" component={ForgotPasswordPage} />
-      <Route path="/research" component={ResearchPage} />
-      <Route path="/research/:coin" component={CoinDetailPage} />
+      <Route path="/recharge" component={RechargePage} />
+      <Route path="/recharge/:coin" component={RechargeDetailPage} />
       <Route path="/admin" component={AdminPage} />
       <Route component={NotFound} />
     </Switch>

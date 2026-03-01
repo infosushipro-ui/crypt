@@ -88,13 +88,13 @@ export default function LandingPage() {
             streamline your crypto operations with institutional-grade accuracy.
           </p>
 
-          <Link href="/research">
+          <Link href="/signup">
             <Button
               size="lg"
               className="rounded-full px-8 py-6 text-base font-semibold bg-white text-[#0a1628] border-none no-default-hover-elevate no-default-active-elevate"
-              data-testid="button-start-research"
+              data-testid="button-get-started"
             >
-              Start Research <ArrowRight className="w-4 h-4 ml-2" />
+              Get Started <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </Link>
         </section>
@@ -122,7 +122,7 @@ export default function LandingPage() {
           </h2>
           <div className="space-y-4">
             {COINS.map((coin) => (
-              <Link key={coin.name} href={`/research/${coin.name.toLowerCase()}`}>
+              <Link key={coin.name} href={`/recharge/${coin.name.toLowerCase()}`}>
                 <div
                   className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#111d32] border border-white/5 cursor-pointer transition-colors"
                   data-testid={`landing-coin-${coin.name}`}
@@ -148,7 +148,7 @@ export default function LandingPage() {
 
         <footer className="border-t border-white/5 px-4 py-6 text-center">
           <p className="text-xs text-[#8899aa]">
-            KRYPT<span className="text-cyan-400">X</span> &mdash; Secure Crypto Research Platform
+            KRYPT<span className="text-cyan-400">X</span> &mdash; Secure Crypto Platform
           </p>
         </footer>
       </main>

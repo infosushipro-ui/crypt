@@ -871,20 +871,25 @@ function WalletsTab({ token }: { token: string }) {
     setEditNetworks([...wallet.networks]);
   };
 
-  const toggleNetwork = (network: string) => {
-    setEditNetworks((prev) =>
-      prev.includes(network)
-        ? prev.filter((n) => n !== network)
-        : [...prev, network]
-    );
+  const [networkInput, setNetworkInput] = useState("");
+
+  const addNetwork = () => {
+    const trimmed = networkInput.trim();
+    if (trimmed && !editNetworks.includes(trimmed)) {
+      setEditNetworks((prev) => [...prev, trimmed]);
+    }
+    setNetworkInput("");
   };
 
-  const ALL_NETWORKS: Record<string, string[]> = {
-    BTC: ["Bitcoin Network"],
-    ETH: ["ERC-20"],
-    USDT: ["ERC-20", "TRC-20", "BEP-20"],
-    USDC: ["ERC-20"],
-    DOGE: ["Dogecoin Network"],
+  const removeNetwork = (network: string) => {
+    setEditNetworks((prev) => prev.filter((n) => n !== network));
+  };
+
+  const handleNetworkKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addNetwork();
+    }
   };
 
   return (
@@ -942,22 +947,43 @@ function WalletsTab({ token }: { token: string }) {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-xs text-[#8899aa]">Networks</Label>
-                      <div className="flex flex-wrap gap-2">
-                        {(ALL_NETWORKS[wallet.coinName] || wallet.networks).map((net) => (
-                          <button
+                      <Label className="text-xs text-[#8899aa]">Supported Networks</Label>
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {editNetworks.map((net) => (
+                          <span
                             key={net}
-                            onClick={() => toggleNetwork(net)}
-                            className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
-                              editNetworks.includes(net)
-                                ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/20"
-                                : "bg-transparent text-[#8899aa] border-white/10"
-                            }`}
-                            data-testid={`badge-toggle-${net}`}
+                            className="text-xs px-2.5 py-1 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-medium flex items-center gap-1.5"
                           >
                             {net}
-                          </button>
+                            <button
+                              onClick={() => removeNetwork(net)}
+                              className="hover:text-red-400 transition-colors"
+                              data-testid={`button-remove-network-${net}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
                         ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <Input
+                          value={networkInput}
+                          onChange={(e) => setNetworkInput(e.target.value)}
+                          onKeyDown={handleNetworkKeyDown}
+                          placeholder="Type network name and press Enter"
+                          className="text-xs bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                          data-testid={`input-network-${wallet.coinName}`}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={addNetwork}
+                          disabled={!networkInput.trim()}
+                          className="shrink-0 bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 no-default-hover-elevate no-default-active-elevate"
+                          data-testid={`button-add-network-${wallet.coinName}`}
+                        >
+                          Add
+                        </Button>
                       </div>
                     </div>
                     <div className="flex gap-2">
