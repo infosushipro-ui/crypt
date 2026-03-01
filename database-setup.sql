@@ -1,4 +1,4 @@
--- KRYPTX Database Setup
+-- KRYPTX Database Setup (PostgreSQL)
 -- Run this file to create all tables in a local PostgreSQL database
 -- Usage: psql -U your_username -d your_database -f database-setup.sql
 
@@ -43,8 +43,23 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
--- 5. Seed admin user (password: admin123, hashed with bcryptjs)
--- Note: This hash corresponds to "admin123". The app's seed.ts also handles this automatically.
+-- 5. Trades table (trading/betting game)
+CREATE TABLE IF NOT EXISTS trades (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  trade_type TEXT NOT NULL,
+  duration INTEGER NOT NULL,
+  profit_percent INTEGER NOT NULL,
+  bet_amount NUMERIC(12, 2) NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  admin_decision TEXT,
+  result_amount NUMERIC(12, 2),
+  expires_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW(),
+  resolved_at TIMESTAMP
+);
+
+-- 6. Seed admin user (password: admin123, hashed with bcryptjs)
 INSERT INTO users (username, email, password, role, balance)
 VALUES (
   'admin',
@@ -54,7 +69,7 @@ VALUES (
   0
 ) ON CONFLICT (email) DO NOTHING;
 
--- 6. Seed wallet addresses
+-- 7. Seed wallet addresses
 INSERT INTO wallets (coin_name, wallet_address, networks) VALUES
   ('BTC', 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', ARRAY['Bitcoin Network']),
   ('ETH', '0x742d35Cc6634C0532925a3b844Bc9e7595f2bD18', ARRAY['ERC-20']),
