@@ -59,7 +59,7 @@ const BOTTOM_TABS: { id: Tab; label: string; icon: any }[] = [
 ];
 
 export default function DashboardPage() {
-  const { user, token, logout, updateUser, isLoading: authLoading } = useAuth();
+  const { user, token, logout, updateUser, refreshUser, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<Tab>("home");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -69,6 +69,14 @@ export default function DashboardPage() {
   const { data: wallets, isLoading } = useQuery<WalletType[]>({
     queryKey: ["/api/wallets"],
   });
+
+  useEffect(() => {
+    if (!user || user.role === "admin") return;
+    const interval = setInterval(() => {
+      refreshUser();
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [user, refreshUser]);
 
   const { data: unreadData } = useQuery<{ count: number }>({
     queryKey: ["/api/messages/unread-count"],
@@ -666,25 +674,26 @@ const DURATION_OPTIONS = [
 
 const COINS = ["BTC", "ETH", "USDT", "USDC", "DOGE"] as const;
 
-function DemoCandleChart({ direction, animate = false }: { direction: "up" | "down"; animate?: boolean }) {
+function TradeLiveChart({ coinName, animate = false }: { coinName: string; animate?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const candlesRef = useRef<{ o: number; h: number; l: number; c: number }[]>([]);
-  const baseRef = useRef(100);
+  const geckoId = COINGECKO_IDS[coinName] || coinName.toLowerCase();
 
-  const generateOneCandle = (dir: "up" | "down", base: number) => {
-    const trend = dir === "up" ? 1 : -1;
-    const drift = trend * (Math.random() * 3 + 0.5);
-    const volatility = Math.random() * 4 + 1;
-    const open = base;
-    const close = base + drift;
-    const high = Math.max(open, close) + Math.random() * volatility;
-    const low = Math.min(open, close) - Math.random() * volatility;
-    return { o: open, h: high, l: low, c: close };
-  };
+  const { data: ohlcData } = useQuery<number[][]>({
+    queryKey: ["trade-ohlc", geckoId],
+    queryFn: async () => {
+      const res = await fetch(
+        `https://api.coingecko.com/api/v3/coins/${geckoId}/ohlc?vs_currency=usd&days=1`
+      );
+      if (!res.ok) return [];
+      return res.json();
+    },
+    refetchInterval: animate ? 30000 : false,
+  });
 
-  const drawCandles = (candles: { o: number; h: number; l: number; c: number }[]) => {
+  useEffect(() => {
+    if (!ohlcData || ohlcData.length === 0 || !canvasRef.current) return;
+
     const canvas = canvasRef.current;
-    if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -696,72 +705,68 @@ function DemoCandleChart({ direction, animate = false }: { direction: "up" | "do
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    if (candles.length === 0) return;
-    const allValues = candles.flatMap((c) => [c.h, c.l]);
-    const minVal = Math.min(...allValues);
-    const maxVal = Math.max(...allValues);
+    const opens = ohlcData.map((d) => d[1]);
+    const highs = ohlcData.map((d) => d[2]);
+    const lows = ohlcData.map((d) => d[3]);
+    const closes = ohlcData.map((d) => d[4]);
+
+    const allVals = [...highs, ...lows];
+    const minVal = Math.min(...allVals);
+    const maxVal = Math.max(...allVals);
     const range = maxVal - minVal || 1;
-    const pad = 10;
-    const candleW = (w - pad * 2) / Math.max(candles.length, 20);
 
-    const yScale = (val: number) => pad + ((maxVal - val) / range) * (h - pad * 2);
+    const pad = { top: 10, bottom: 20, left: 5, right: 5 };
+    const chartW = w - pad.left - pad.right;
+    const chartH = h - pad.top - pad.bottom;
+    const candleCount = ohlcData.length;
+    const candleWidth = Math.max(2, (chartW / candleCount) * 0.6);
+    const gap = chartW / candleCount;
 
-    candles.forEach((c, i) => {
-      const x = pad + i * candleW + candleW / 2;
-      const isGreen = c.c >= c.o;
-      const color = isGreen ? "#10B981" : "#EF4444";
+    const yPos = (val: number) => pad.top + chartH - ((val - minVal) / range) * chartH;
+
+    for (let i = 0; i < candleCount; i++) {
+      const x = pad.left + i * gap + gap / 2;
+      const bullish = closes[i] >= opens[i];
+      const color = bullish ? "#10B981" : "#EF4444";
 
       ctx.strokeStyle = color;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(x, yScale(c.h));
-      ctx.lineTo(x, yScale(c.l));
+      ctx.moveTo(x, yPos(highs[i]));
+      ctx.lineTo(x, yPos(lows[i]));
       ctx.stroke();
 
-      const bodyTop = yScale(Math.max(c.o, c.c));
-      const bodyBot = yScale(Math.min(c.o, c.c));
-      const bodyH = Math.max(bodyBot - bodyTop, 1);
+      const bodyTop = yPos(Math.max(opens[i], closes[i]));
+      const bodyBottom = yPos(Math.min(opens[i], closes[i]));
+      const bodyH = Math.max(1, bodyBottom - bodyTop);
       ctx.fillStyle = color;
-      ctx.fillRect(x - candleW * 0.3, bodyTop, candleW * 0.6, bodyH);
-    });
-  };
-
-  useEffect(() => {
-    if (!animate) {
-      const candles: { o: number; h: number; l: number; c: number }[] = [];
-      let base = 100;
-      for (let i = 0; i < 20; i++) {
-        const c = generateOneCandle(direction, base);
-        candles.push(c);
-        base = c.c;
-      }
-      drawCandles(candles);
-      return;
+      ctx.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyH);
     }
 
-    candlesRef.current = [];
-    baseRef.current = 100;
-    for (let i = 0; i < 5; i++) {
-      const c = generateOneCandle(direction, baseRef.current);
-      candlesRef.current.push(c);
-      baseRef.current = c.c;
-    }
-    drawCandles(candlesRef.current);
+    ctx.fillStyle = "#556677";
+    ctx.font = "10px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(
+      `$${maxVal.toLocaleString("en-US", { maximumFractionDigits: 2 })}`,
+      pad.left,
+      pad.top + 10
+    );
+    ctx.fillText(
+      `$${minVal.toLocaleString("en-US", { maximumFractionDigits: 2 })}`,
+      pad.left,
+      h - pad.bottom + 12
+    );
+  }, [ohlcData]);
 
-    const interval = setInterval(() => {
-      const c = generateOneCandle(direction, baseRef.current);
-      candlesRef.current.push(c);
-      baseRef.current = c.c;
-      if (candlesRef.current.length > 30) {
-        candlesRef.current = candlesRef.current.slice(-30);
-      }
-      drawCandles(candlesRef.current);
-    }, 800);
+  if (!ohlcData || ohlcData.length === 0) {
+    return (
+      <div className="w-full h-40 rounded-lg bg-[#0a1628] flex items-center justify-center">
+        <Loader2 className="w-5 h-5 text-cyan-400 animate-spin" />
+      </div>
+    );
+  }
 
-    return () => clearInterval(interval);
-  }, [direction, animate]);
-
-  return <canvas ref={canvasRef} className="w-full h-32 rounded-lg" style={{ background: "#0a1628" }} data-testid="canvas-demo-candles" />;
+  return <canvas ref={canvasRef} className="w-full h-40 rounded-lg" style={{ background: "#0a1628" }} data-testid="canvas-trade-chart" />;
 }
 
 type TradeStep = "choose" | "configure" | "waiting" | "result";
@@ -1055,7 +1060,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
           </p>
         </div>
 
-        <DemoCandleChart direction={isBuyType ? "up" : "down"} animate={true} />
+        <TradeLiveChart coinName={coin} animate={true} />
 
         <div className="flex flex-col items-center justify-center py-4">
           <div className="relative w-28 h-28">
@@ -1112,7 +1117,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
 
     return (
       <div className="py-6 space-y-4">
-        <DemoCandleChart direction={isWin ? "up" : "down"} />
+        <TradeLiveChart coinName={coin} />
 
         <div className="flex flex-col items-center justify-center py-4">
           <div className={`w-16 h-16 rounded-full flex items-center justify-center mb-3 ${isWin ? "bg-emerald-500/20" : "bg-red-500/20"}`}>

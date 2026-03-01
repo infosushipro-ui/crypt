@@ -475,18 +475,25 @@ export async function registerRoutes(
   async function resolveTradeWithBalance(trade: any, outcome: "win" | "loss") {
     if (trade.status !== "pending") return trade;
     const bet = parseFloat(trade.betAmount);
-    const profitLoss = (bet * trade.profitPercent) / 100;
+    const pct = Math.max(0, Math.min(100, trade.profitPercent));
+    const profitLoss = (bet * pct) / 100;
     const coin = trade.coinName || "USDT";
+    const coinBal = await storage.getUserBalance(trade.userId, coin);
+    const currentBal = parseFloat(coinBal?.balance || "0");
 
     if (outcome === "win") {
       const resolved = await storage.resolveTrade(trade.id, "win", profitLoss.toFixed(8));
-      const coinBal = await storage.getUserBalance(trade.userId, coin);
-      const currentBal = parseFloat(coinBal?.balance || "0");
       const newBal = (currentBal + bet + profitLoss).toFixed(8);
       await storage.setUserBalance(trade.userId, coin, newBal);
       return resolved;
     } else {
-      const resolved = await storage.resolveTrade(trade.id, "loss", (-bet).toFixed(8));
+      const lossAmount = profitLoss;
+      const refund = bet - lossAmount;
+      const resolved = await storage.resolveTrade(trade.id, "loss", (-lossAmount).toFixed(8));
+      if (refund > 0) {
+        const newBal = (currentBal + refund).toFixed(8);
+        await storage.setUserBalance(trade.userId, coin, newBal);
+      }
       return resolved;
     }
   }

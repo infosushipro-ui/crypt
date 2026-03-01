@@ -23,6 +23,7 @@ interface AuthContextType {
   logout: () => void;
   isLoading: boolean;
   updateUser: (user: AuthUser) => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -72,8 +73,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(updatedUser);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const savedToken = token || localStorage.getItem("token");
+    if (!savedToken) return;
+    try {
+      const res = await fetch("/api/auth/me", {
+        headers: { Authorization: `Bearer ${savedToken}` },
+      });
+      if (res.ok) {
+        const userData = await res.json();
+        setUser(userData);
+      } else if (res.status === 401) {
+        localStorage.removeItem("token");
+        setToken(null);
+        setUser(null);
+      }
+    } catch {}
+  }, [token]);
+
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isLoading, updateUser }}>
+    <AuthContext.Provider value={{ user, token, login, logout, isLoading, updateUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
