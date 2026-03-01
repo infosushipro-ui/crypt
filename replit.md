@@ -7,7 +7,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - **Frontend**: React, TypeScript, Tailwind CSS, Shadcn UI, Wouter, TanStack Query
 - **Backend**: Express.js, Node.js, JWT (jsonwebtoken), bcryptjs
 - **Database**: PostgreSQL with Drizzle ORM
-- **Auth**: JWT-based with bcrypt password hashing, role-based (user/admin)
+- **Auth**: JWT-based (7-day expiry) with bcrypt password hashing, role-based (user/admin), separate token storage for admin/client sessions
 - **Market Data**: CoinGecko free API for real-time prices, OHLC candlestick data, and exchange rates
 
 ## Features
@@ -15,6 +15,9 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Dark-themed KRYPTX branded landing page
 - User signup/login with JWT authentication (email + username must be unique)
 - Role-based access control: admin can't use client login, clients can't use admin login
+- Separate session tokens: admin and client sessions stored independently (admin_token / token in localStorage), allowing simultaneous login in same browser without conflicts
+- Logged-in users redirected away from login/signup/forgot-password pages to their dashboard
+- Real-time balance polling: user balances auto-refresh every 10s (admin balance changes appear without page reload)
 - User dashboard with bottom sticky navbar (Home, Market, Trade, Transfer, Asset — 5 tabs)
 - Multi-coin balance system: BTC, ETH, USDT, USDC, DOGE (per-coin balances, admin-managed)
 - Service grid: Recharge (links to /recharge coin list), Withdraw (links to Transfer tab), Loan, Smart Contract, NFT, Customer Support
@@ -37,9 +40,9 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
   - Users choose Buy More or Sell Less prediction
   - Select coin to bet with (BTC, ETH, USDT, USDC, DOGE)
   - 8 duration options: 30s(20%), 60s(25%), 90s(30%), 120s(35%), 180s(40%), 240s(45%), 360s(50%), 480s(55%)
-  - Per-coin balance deducted when placing trade; returned + profit on win, lost on loss
-  - Real-time animated demo candlestick chart on waiting screen (adds new candles every 800ms, green candles = win direction, red candles = loss direction)
-  - Static demo candlestick chart on result screen showing win/loss direction
+  - Per-coin balance deducted when placing trade; on win: bet returned + profitPercent% profit; on loss: only profitPercent% of bet is lost (remainder refunded)
+  - Real-time CoinGecko OHLC candlestick chart on trade waiting screen (auto-refreshes every 30s)
+  - CoinGecko OHLC candlestick chart on trade result screen
   - Admin decides win/loss for each trade with ability to set custom win/loss % per trade
   - Minimum bet amount configurable from admin Trade Settings panel
   - Auto-loss if admin doesn't decide before expiry
@@ -63,9 +66,9 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 
 ```
 client/src/
-  lib/auth.tsx              - Auth context provider (includes balances array in user type)
+  lib/auth.tsx              - Auth context provider (separate admin/client tokens, 10s balance polling, 401 auto-logout)
   pages/landing.tsx         - KRYPTX branded landing page (dark theme)
-  pages/dashboard.tsx       - User dashboard with bottom navbar, multi-coin balances, service grid, market charts, trade with coin selection + demo candlestick chart, profile dropdown, settings modal, chat dialog
+  pages/dashboard.tsx       - User dashboard with bottom navbar, multi-coin balances, service grid, market charts, trade with coin selection + real-time CoinGecko candlestick chart, profile dropdown, settings modal, chat dialog
   pages/login.tsx           - User login page (blocks admin accounts)
   pages/signup.tsx          - User signup page
   pages/forgot-password.tsx - Password reset flow
@@ -81,7 +84,7 @@ server/
   storage.ts                - Database storage layer (includes per-coin balance, transfer, trade methods)
 
 shared/
-  schema.ts                 - Drizzle schema (7 tables) + Zod validation schemas + types
+  schema.ts                 - Drizzle schema (8 tables) + Zod validation schemas + types
 ```
 
 ## Routes
