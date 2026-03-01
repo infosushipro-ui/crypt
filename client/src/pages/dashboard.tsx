@@ -33,6 +33,8 @@ import {
   Loader2,
   ChevronDown,
   DollarSign,
+  Upload,
+  AlertTriangle,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
@@ -46,12 +48,13 @@ const COIN_META: Record<string, { icon: any; color: string; label: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633", label: "Dogecoin" },
 };
 
-type Tab = "home" | "market" | "trade" | "asset";
+type Tab = "home" | "market" | "trade" | "transfer" | "asset";
 
 const BOTTOM_TABS: { id: Tab; label: string; icon: any }[] = [
   { id: "home", label: "Home", icon: Home },
   { id: "market", label: "Market", icon: TrendingUp },
   { id: "trade", label: "Trade", icon: ArrowLeftRight },
+  { id: "transfer", label: "Transfer", icon: Upload },
   { id: "asset", label: "Asset", icon: Wallet },
 ];
 
@@ -166,6 +169,7 @@ export default function DashboardPage() {
           <MarketTab wallets={wallets} isLoading={isLoading} />
         )}
         {activeTab === "trade" && <TradeTab user={user} token={token!} />}
+        {activeTab === "transfer" && <TransferTab user={user} token={token!} setActiveTab={setActiveTab} />}
         {activeTab === "asset" && <AssetTab user={user} logout={logout} />}
       </main>
 
@@ -230,7 +234,7 @@ function HomeTab({
 
   const SERVICES_ROW1 = [
     { label: "Recharge", icon: Rocket, color: "#F59E0B", action: () => setLocation("/recharge") },
-    { label: "Transfer", icon: ArrowLeftRight, color: "#10B981", action: () => setActiveTab("trade") },
+    { label: "Withdraw", icon: Upload, color: "#EF4444", action: () => setActiveTab("transfer") },
     { label: "Loan", icon: HandCoins, color: "#8B5CF6" },
   ];
 
@@ -1082,6 +1086,452 @@ function TradeTab({ user, token }: { user: any; token: string }) {
         >
           Trade Again
         </button>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+const WITHDRAW_COINS = ["BTC", "ETH", "USDT", "USDC", "DOGE"] as const;
+
+type TransferSubTab = "menu" | "withdraw-coins" | "withdraw-form" | "withdraw-loading" | "withdraw-error" | "swap";
+
+function TransferTab({ user, token, setActiveTab }: { user: any; token: string; setActiveTab: (tab: Tab) => void }) {
+  const [subTab, setSubTab] = useState<TransferSubTab>("menu");
+  const [selectedCoin, setSelectedCoin] = useState<string>("");
+  const [withdrawAddress, setWithdrawAddress] = useState("");
+  const [withdrawNetwork, setWithdrawNetwork] = useState("");
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const { toast } = useToast();
+  const { updateUser } = useAuth();
+
+  const [swapFrom, setSwapFrom] = useState("USDT");
+  const [swapTo, setSwapTo] = useState("BTC");
+  const [swapAmount, setSwapAmount] = useState("");
+  const [swapRate, setSwapRate] = useState<{ rate: number; fee: number } | null>(null);
+  const [swapLoading, setSwapLoading] = useState(false);
+  const [rateLoading, setRateLoading] = useState(false);
+
+  const getCoinBalance = (coin: string) => {
+    const bal = (user.balances || []).find((b: UserBalance) => b.coinName === coin);
+    return parseFloat(bal?.balance || "0");
+  };
+
+  const fetchRate = async (from: string, to: string) => {
+    if (from === to) { setSwapRate(null); return; }
+    setRateLoading(true);
+    try {
+      const res = await fetch(`/api/exchange-rate?from=${from}&to=${to}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok) setSwapRate({ rate: data.rate, fee: data.fee });
+    } catch {} finally { setRateLoading(false); }
+  };
+
+  useEffect(() => {
+    if (subTab === "swap" && swapFrom !== swapTo) {
+      fetchRate(swapFrom, swapTo);
+    }
+  }, [subTab, swapFrom, swapTo]);
+
+  const handleWithdrawSubmit = () => {
+    if (!withdrawAddress || !withdrawNetwork || !withdrawAmount) {
+      toast({ title: "Error", description: "Please fill in all fields", variant: "destructive" });
+      return;
+    }
+    const amt = parseFloat(withdrawAmount);
+    const bal = getCoinBalance(selectedCoin);
+    if (amt <= 0 || amt > bal) {
+      toast({ title: "Error", description: "Invalid amount", variant: "destructive" });
+      return;
+    }
+    setSubTab("withdraw-loading");
+    setTimeout(() => {
+      setSubTab("withdraw-error");
+    }, 3000);
+  };
+
+  const handleSwapSubmit = async () => {
+    if (!swapAmount || swapFrom === swapTo) return;
+    setSwapLoading(true);
+    try {
+      const res = await fetch("/api/transfers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ fromCoin: swapFrom, toCoin: swapTo, amount: swapAmount }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Error", description: data.message, variant: "destructive" });
+        return;
+      }
+      toast({ title: "Swap Successful", description: `Converted ${swapAmount} ${swapFrom} to ${parseFloat(data.received).toFixed(8)} ${swapTo}` });
+      const meRes = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+      const meData = await meRes.json();
+      if (meData && meData.id) updateUser(meData);
+      setSwapAmount("");
+    } catch {
+      toast({ title: "Error", description: "Transfer failed", variant: "destructive" });
+    } finally { setSwapLoading(false); }
+  };
+
+  const resetWithdraw = () => {
+    setSubTab("menu");
+    setSelectedCoin("");
+    setWithdrawAddress("");
+    setWithdrawNetwork("");
+    setWithdrawAmount("");
+  };
+
+  if (subTab === "menu") {
+    return (
+      <div className="py-6 space-y-6">
+        <div>
+          <h2 className="text-lg font-bold mb-1">Transfer</h2>
+          <p className="text-sm text-[#8899aa]">Withdraw or swap your coins.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <button
+            onClick={() => setSubTab("withdraw-coins")}
+            className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-red-500/10 border-2 border-red-500/30 transition-all hover:border-red-500/60"
+            data-testid="button-withdraw"
+          >
+            <div className="w-14 h-14 rounded-full bg-red-500/20 flex items-center justify-center">
+              <Upload className="w-7 h-7 text-red-400" />
+            </div>
+            <span className="text-base font-bold text-red-400">Withdraw</span>
+            <span className="text-[10px] text-[#8899aa]">Send to external wallet</span>
+          </button>
+          <button
+            onClick={() => setSubTab("swap")}
+            className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-cyan-500/10 border-2 border-cyan-500/30 transition-all hover:border-cyan-500/60"
+            data-testid="button-swap"
+          >
+            <div className="w-14 h-14 rounded-full bg-cyan-500/20 flex items-center justify-center">
+              <ArrowLeftRight className="w-7 h-7 text-cyan-400" />
+            </div>
+            <span className="text-base font-bold text-cyan-400">Swap</span>
+            <span className="text-[10px] text-[#8899aa]">Convert between coins</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (subTab === "withdraw-coins") {
+    return (
+      <div className="py-6 space-y-5">
+        <div className="flex items-center gap-3">
+          <button onClick={resetWithdraw} className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-withdraw-back">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h2 className="text-lg font-bold">Withdraw</h2>
+            <p className="text-xs text-[#8899aa]">Select a coin to withdraw</p>
+          </div>
+        </div>
+        <div className="space-y-2">
+          {WITHDRAW_COINS.map((coin) => {
+            const meta = COIN_META[coin];
+            const Icon = meta.icon;
+            const balance = getCoinBalance(coin);
+            const hasBalance = balance > 0;
+            return (
+              <button
+                key={coin}
+                onClick={() => { if (hasBalance) { setSelectedCoin(coin); setSubTab("withdraw-form"); } }}
+                disabled={!hasBalance}
+                className={`w-full flex items-center justify-between p-4 rounded-xl border transition-colors ${
+                  hasBalance
+                    ? "bg-[#111d32] border-white/5 hover:border-white/10"
+                    : "bg-[#111d32]/50 border-white/5 opacity-50 cursor-not-allowed"
+                }`}
+                data-testid={`button-withdraw-coin-${coin}`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: `${meta.color}20` }}>
+                    <Icon className="w-5 h-5" style={{ color: meta.color }} />
+                  </div>
+                  <div className="text-left">
+                    <p className="text-sm font-bold">{coin}</p>
+                    <p className="text-[10px] text-[#8899aa]">{meta.label}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-bold tabular-nums">{balance > 0 ? balance.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 }) : "0.00"}</p>
+                  {!hasBalance && <p className="text-[10px] text-[#556677]">No balance</p>}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (subTab === "withdraw-form") {
+    const meta = COIN_META[selectedCoin];
+    const Icon = meta.icon;
+    const balance = getCoinBalance(selectedCoin);
+    const amtVal = parseFloat(withdrawAmount) || 0;
+
+    return (
+      <div className="py-6 space-y-5">
+        <div className="flex items-center gap-3">
+          <button onClick={() => { setSubTab("withdraw-coins"); setWithdrawAddress(""); setWithdrawNetwork(""); setWithdrawAmount(""); }} className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-withdraw-form-back">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="flex items-center gap-2">
+            <Icon className="w-5 h-5" style={{ color: meta.color }} />
+            <h2 className="text-lg font-bold">Withdraw {selectedCoin}</h2>
+          </div>
+        </div>
+
+        <div className="p-3 rounded-xl bg-[#111d32] border border-white/5 flex items-center justify-between">
+          <span className="text-xs text-[#8899aa]">Available Balance</span>
+          <span className="text-sm font-bold text-white">{balance.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 })} {selectedCoin}</span>
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">Wallet Address</Label>
+          <Input
+            value={withdrawAddress}
+            onChange={(e) => setWithdrawAddress(e.target.value)}
+            placeholder="Enter your wallet address"
+            className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-withdraw-address"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">Network</Label>
+          <Input
+            value={withdrawNetwork}
+            onChange={(e) => setWithdrawNetwork(e.target.value)}
+            placeholder="Enter network (e.g. ERC-20, TRC-20, BEP-20)"
+            className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-withdraw-network"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">Amount ({selectedCoin})</Label>
+          <Input
+            type="number"
+            value={withdrawAmount}
+            onChange={(e) => setWithdrawAmount(e.target.value)}
+            placeholder="0.00"
+            className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-withdraw-amount"
+          />
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] text-[#556677]">Available: {balance} {selectedCoin}</p>
+            {amtVal > balance && <p className="text-[10px] text-red-400 font-medium">Exceeds balance</p>}
+          </div>
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button
+            onClick={() => { setSubTab("withdraw-coins"); setWithdrawAddress(""); setWithdrawNetwork(""); setWithdrawAmount(""); }}
+            className="flex-1 py-3 rounded-xl border border-white/10 text-sm font-medium text-[#8899aa]"
+            data-testid="button-withdraw-cancel"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleWithdrawSubmit}
+            disabled={!withdrawAddress || !withdrawNetwork || !withdrawAmount || amtVal <= 0 || amtVal > balance}
+            className="flex-1 py-3 rounded-xl bg-red-500 text-sm font-bold text-white disabled:opacity-40"
+            data-testid="button-withdraw-submit"
+          >
+            Transfer
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (subTab === "withdraw-loading") {
+    return (
+      <div className="py-6 flex flex-col items-center justify-center min-h-[60vh]">
+        <Loader2 className="w-12 h-12 text-cyan-400 animate-spin mb-4" />
+        <p className="text-sm text-[#8899aa]">Processing withdrawal...</p>
+        <p className="text-[10px] text-[#556677] mt-1">Please wait</p>
+      </div>
+    );
+  }
+
+  if (subTab === "withdraw-error") {
+    return (
+      <div className="py-6 space-y-6">
+        <div className="flex flex-col items-center justify-center py-12">
+          <div className="w-20 h-20 rounded-full bg-red-500/20 flex items-center justify-center mb-4">
+            <AlertTriangle className="w-10 h-10 text-red-400" />
+          </div>
+          <h2 className="text-xl font-bold text-red-400 mb-2" data-testid="text-withdraw-error">Transaction Failed</h2>
+          <p className="text-sm text-[#8899aa] text-center max-w-xs">
+            There was an error processing your withdrawal. Please contact customer support for assistance.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Coin</span>
+            <span className="text-xs font-bold text-white">{selectedCoin}</span>
+          </div>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Amount</span>
+            <span className="text-xs font-bold text-white">{withdrawAmount} {selectedCoin}</span>
+          </div>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Address</span>
+            <span className="text-xs font-bold text-white truncate max-w-[180px]">{withdrawAddress}</span>
+          </div>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+            <span className="text-xs text-[#8899aa]">Network</span>
+            <span className="text-xs font-bold text-white">{withdrawNetwork}</span>
+          </div>
+        </div>
+
+        <div className="flex gap-3">
+          <button
+            onClick={resetWithdraw}
+            className="flex-1 py-3 rounded-xl border border-white/10 text-sm font-medium text-[#8899aa]"
+            data-testid="button-withdraw-back-home"
+          >
+            Go Back
+          </button>
+          <button
+            onClick={() => setActiveTab("home")}
+            className="flex-1 py-3 rounded-xl bg-cyan-500 text-sm font-bold text-white"
+            data-testid="button-contact-support"
+          >
+            Contact Support
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (subTab === "swap") {
+    const fromBalance = getCoinBalance(swapFrom);
+    const swapVal = parseFloat(swapAmount) || 0;
+    const receiveAmount = swapRate && swapVal > 0 ? (swapVal * swapRate.rate).toFixed(8) : "0.00000000";
+
+    return (
+      <div className="py-6 space-y-5">
+        <div className="flex items-center gap-3">
+          <button onClick={() => { setSubTab("menu"); setSwapAmount(""); }} className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-swap-back">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h2 className="text-lg font-bold">Swap Coins</h2>
+            <p className="text-xs text-[#8899aa]">Convert between crypto currencies</p>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">From</Label>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {WITHDRAW_COINS.map((coin) => {
+              const meta = COIN_META[coin];
+              const Icon = meta.icon;
+              return (
+                <button
+                  key={coin}
+                  onClick={() => { setSwapFrom(coin); if (coin === swapTo) setSwapTo(WITHDRAW_COINS.find(c => c !== coin) || "BTC"); }}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
+                    swapFrom === coin ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400" : "bg-[#111d32] border-white/5 text-[#8899aa]"
+                  }`}
+                  data-testid={`button-swap-from-${coin}`}
+                >
+                  <Icon className="w-3.5 h-3.5" style={{ color: meta.color }} />
+                  {coin}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[10px] text-[#556677]">Balance: {fromBalance} {swapFrom}</p>
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">To</Label>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {WITHDRAW_COINS.filter(c => c !== swapFrom).map((coin) => {
+              const meta = COIN_META[coin];
+              const Icon = meta.icon;
+              return (
+                <button
+                  key={coin}
+                  onClick={() => setSwapTo(coin)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
+                    swapTo === coin ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : "bg-[#111d32] border-white/5 text-[#8899aa]"
+                  }`}
+                  data-testid={`button-swap-to-${coin}`}
+                >
+                  <Icon className="w-3.5 h-3.5" style={{ color: meta.color }} />
+                  {coin}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs text-[#8899aa]">Amount ({swapFrom})</Label>
+          <Input
+            type="number"
+            value={swapAmount}
+            onChange={(e) => setSwapAmount(e.target.value)}
+            placeholder="0.00"
+            className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
+            data-testid="input-swap-amount"
+          />
+          {swapVal > fromBalance && <p className="text-[10px] text-red-400 font-medium">Exceeds balance</p>}
+        </div>
+
+        {swapRate && (
+          <div className="rounded-xl p-3 bg-[#111d32] border border-white/5 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-[#8899aa]">Rate</span>
+              <span className="text-xs font-bold text-white">1 {swapFrom} = {swapRate.rate.toFixed(8)} {swapTo}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-[#8899aa]">Network Fee</span>
+              <span className="text-xs font-bold text-amber-400">{swapRate.fee} {swapFrom}</span>
+            </div>
+            <div className="flex items-center justify-between border-t border-white/5 pt-1.5">
+              <span className="text-[10px] text-[#8899aa]">You Receive</span>
+              <span className="text-xs font-bold text-emerald-400">{receiveAmount} {swapTo}</span>
+            </div>
+          </div>
+        )}
+
+        {rateLoading && (
+          <div className="flex items-center gap-2 text-xs text-[#8899aa]">
+            <Loader2 className="w-3 h-3 animate-spin" /> Fetching rate...
+          </div>
+        )}
+
+        <div className="flex gap-3 pt-2">
+          <button
+            onClick={() => { setSubTab("menu"); setSwapAmount(""); }}
+            className="flex-1 py-3 rounded-xl border border-white/10 text-sm font-medium text-[#8899aa]"
+            data-testid="button-swap-cancel"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSwapSubmit}
+            disabled={!swapAmount || swapVal <= 0 || swapVal > fromBalance || swapFrom === swapTo || swapLoading || !swapRate}
+            className="flex-1 py-3 rounded-xl bg-cyan-500 text-sm font-bold text-white disabled:opacity-40"
+            data-testid="button-swap-submit"
+          >
+            {swapLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : "Swap"}
+          </button>
+        </div>
       </div>
     );
   }

@@ -15,10 +15,11 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Dark-themed KRYPTX branded landing page
 - User signup/login with JWT authentication (email + username must be unique)
 - Role-based access control: admin can't use client login, clients can't use admin login
-- User dashboard with bottom sticky navbar (Home, Market, Trade, Asset)
+- User dashboard with bottom sticky navbar (Home, Market, Trade, Transfer, Asset — 5 tabs)
 - Multi-coin balance system: BTC, ETH, USDT, USDC, DOGE (per-coin balances, admin-managed)
-- Service grid: Recharge (links to /recharge coin list), Transfer, Loan, Smart Contract, NFT, Customer Support
-- Coin swap/transfer: convert between coins using real-time CoinGecko rates with network fees (BTC=0.0005, ETH=0.005, USDT=1, USDC=1, DOGE=2)
+- Service grid: Recharge (links to /recharge coin list), Withdraw (links to Transfer tab), Loan, Smart Contract, NFT, Customer Support
+- Withdraw flow: Transfer tab → Withdraw → coin list (only coins with balance selectable) → enter wallet address + network (manual text) + amount → 3s loading → always shows error "contact customer support"
+- Coin swap: Transfer tab → Swap → select from/to coins, enter amount, real-time CoinGecko rate + network fees (BTC=0.0005, ETH=0.005, USDT=1, USDC=1, DOGE=2), execute swap
 - Profile dropdown with Account Settings (change username, password, email)
 - Customer Support chat: users message admin, admin sees conversations with unread badges
 - Recharge flow: /recharge shows coin list → /recharge/:coin shows wallet address + supported networks
