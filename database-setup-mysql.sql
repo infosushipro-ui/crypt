@@ -80,7 +80,14 @@ CREATE TABLE IF NOT EXISTS trades (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- 8. Seed admin
+-- 8. Platform settings table
+CREATE TABLE IF NOT EXISTS platform_settings (
+  id SERIAL PRIMARY KEY,
+  key VARCHAR(255) NOT NULL UNIQUE,
+  value TEXT NOT NULL
+);
+
+-- 9. Seed admin
 INSERT INTO users (username, email, password, role, balance)
 VALUES (
   'admin',
@@ -99,3 +106,8 @@ INSERT INTO wallets (coin_name, wallet_address, networks) VALUES
   ('USDC', '0x742d35Cc6634C0532925a3b844Bc9e7595f2bD18', '["ERC-20"]'),
   ('DOGE', 'D7Y55g3e8sFq7LPvGfn8dWq5G5bJFQ2vRe', '["Dogecoin Network"]')
 ON CONFLICT (coin_name) DO NOTHING;
+
+-- 11. Seed default platform settings
+INSERT INTO platform_settings (key, value) VALUES
+  ('min_bet_amount', '1')
+ON CONFLICT (key) DO NOTHING;
