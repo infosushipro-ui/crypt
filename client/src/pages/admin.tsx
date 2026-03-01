@@ -23,6 +23,8 @@ import {
   MessageSquare,
   Send,
   ArrowLeft,
+  Users,
+  DollarSign,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
@@ -36,10 +38,11 @@ const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633" },
 };
 
-type AdminTab = "dashboard" | "username" | "password" | "wallets" | "logs" | "messages";
+type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages";
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "users", label: "Manage Users", icon: Users },
   { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "username", label: "Change Username", icon: UserCog },
   { id: "password", label: "Change Password", icon: KeyRound },
@@ -266,6 +269,7 @@ export default function AdminPage() {
 
         <main className="flex-1 overflow-y-auto p-4 max-w-2xl w-full mx-auto">
           {activeTab === "dashboard" && <DashboardTab user={user} />}
+          {activeTab === "users" && <UsersTab token={token!} />}
           {activeTab === "messages" && <MessagesTab token={token!} user={user} />}
           {activeTab === "username" && <UsernameTab token={token!} updateUser={updateUser} user={user} />}
           {activeTab === "password" && <PasswordTab token={token!} />}
@@ -319,6 +323,142 @@ function DashboardTab({ user }: { user: any }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function UsersTab({ token }: { token: string }) {
+  const { toast } = useToast();
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editBalance, setEditBalance] = useState("");
+
+  const { data: users, isLoading } = useQuery<{ id: number; username: string; email: string; balance: string; createdAt: string | null }[]>({
+    queryKey: ["/api/admin/users"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/users", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to fetch users");
+      return res.json();
+    },
+  });
+
+  const balanceMutation = useMutation({
+    mutationFn: async ({ userId, balance }: { userId: number; balance: string }) => {
+      const res = await fetch("/api/admin/users/balance", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ userId, balance }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      setEditingUserId(null);
+      setEditBalance("");
+      toast({ title: "Success", description: "Balance updated" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-bold mb-1">Manage Users</h2>
+        <p className="text-sm text-[#8899aa]">View registered users and set their balance.</p>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-20 w-full rounded-xl bg-white/5" />
+          ))}
+        </div>
+      ) : !users || users.length === 0 ? (
+        <div className="bg-[#111d32] border border-white/5 rounded-xl p-8 text-center">
+          <Users className="w-10 h-10 mx-auto text-[#556677] mb-3" />
+          <p className="text-sm text-[#8899aa]">No registered users yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {users.map((u) => {
+            const isEditing = editingUserId === u.id;
+
+            return (
+              <div key={u.id} className="bg-[#111d32] border border-white/5 rounded-xl p-4 space-y-3" data-testid={`card-user-${u.id}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-cyan-500/20 flex items-center justify-center shrink-0">
+                      <span className="text-cyan-400 font-bold text-xs">{u.username.charAt(0).toUpperCase()}</span>
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">{u.username}</p>
+                      <p className="text-xs text-[#8899aa]">{u.email}</p>
+                    </div>
+                  </div>
+                  {!isEditing && (
+                    <button
+                      onClick={() => { setEditingUserId(u.id); setEditBalance(u.balance); }}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-[#8899aa]"
+                      data-testid={`button-edit-balance-${u.id}`}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#8899aa]">Balance</span>
+                  <span className="text-sm font-bold text-cyan-400" data-testid={`text-user-balance-${u.id}`}>
+                    ${parseFloat(u.balance || "0").toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                {isEditing && (
+                  <div className="space-y-3 pt-1">
+                    <div className="space-y-2">
+                      <Label className="text-xs text-[#8899aa]">Set Balance (USD)</Label>
+                      <div className="relative">
+                        <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#556677]" />
+                        <Input
+                          type="text"
+                          value={editBalance}
+                          onChange={(e) => setEditBalance(e.target.value)}
+                          placeholder="0.00"
+                          className="pl-8 bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677]"
+                          data-testid={`input-balance-${u.id}`}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => balanceMutation.mutate({ userId: u.id, balance: editBalance })}
+                        disabled={!editBalance || balanceMutation.isPending}
+                        className="flex-1 bg-cyan-500 text-white no-default-hover-elevate no-default-active-elevate"
+                        data-testid={`button-save-balance-${u.id}`}
+                      >
+                        {balanceMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Balance"}
+                      </Button>
+                      <button
+                        onClick={() => { setEditingUserId(null); setEditBalance(""); }}
+                        className="px-4 py-1.5 text-sm rounded-lg border border-white/10 text-[#8899aa]"
+                        data-testid={`button-cancel-balance-${u.id}`}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

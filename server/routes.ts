@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword } from "./auth";
-import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema } from "@shared/schema";
+import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
 
@@ -40,7 +40,7 @@ export async function registerRoutes(
       });
 
       const token = generateToken(user.id, user.role);
-      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role } });
+      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -65,7 +65,7 @@ export async function registerRoutes(
       }
 
       const token = generateToken(user.id, user.role);
-      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role } });
+      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -77,7 +77,7 @@ export async function registerRoutes(
       if (!user) {
         return res.status(404).json({ message: "User not found" });
       }
-      return res.json({ id: user.id, username: user.username, email: user.email, role: user.role });
+      return res.json({ id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -168,7 +168,7 @@ export async function registerRoutes(
       await storage.updateUsername(req.user!.userId, parsed.data.newUsername);
       const user = await storage.getUser(req.user!.userId);
 
-      return res.json({ message: "Username changed successfully", user: { id: user!.id, username: user!.username, email: user!.email, role: user!.role } });
+      return res.json({ message: "Username changed successfully", user: { id: user!.id, username: user!.username, email: user!.email, role: user!.role, balance: user!.balance } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -199,7 +199,7 @@ export async function registerRoutes(
       await storage.updateEmail(user.id, parsed.data.newEmail);
       const updated = await storage.getUser(user.id);
 
-      return res.json({ message: "Email changed successfully", user: { id: updated!.id, username: updated!.username, email: updated!.email, role: updated!.role } });
+      return res.json({ message: "Email changed successfully", user: { id: updated!.id, username: updated!.username, email: updated!.email, role: updated!.role, balance: updated!.balance } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -311,6 +311,41 @@ export async function registerRoutes(
     try {
       const conversations = await storage.getUserConversationsForAdmin(req.user!.userId);
       return res.json(conversations);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/users", authenticateToken, requireAdmin, async (_req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      const safeUsers = allUsers
+        .filter((u) => u.role !== "admin")
+        .map((u) => ({ id: u.id, username: u.username, email: u.email, balance: u.balance, createdAt: u.createdAt }));
+      return res.json(safeUsers);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.put("/api/admin/users/balance", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const parsed = updateBalanceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+
+      const user = await storage.getUser(parsed.data.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      if (user.role === "admin") {
+        return res.status(400).json({ message: "Cannot modify admin balance" });
+      }
+
+      await storage.updateBalance(parsed.data.userId, parsed.data.balance);
+      return res.json({ message: "Balance updated successfully" });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }

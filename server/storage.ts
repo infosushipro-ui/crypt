@@ -23,6 +23,8 @@ export interface IStorage {
   getWalletChangeLogs(): Promise<WalletChangeLog[]>;
   createWalletChangeLog(coinName: string, oldAddress: string, newAddress: string): Promise<WalletChangeLog>;
 
+  updateBalance(id: number, balance: string): Promise<void>;
+
   sendMessage(senderId: number, receiverId: number, content: string): Promise<Message>;
   getConversation(userId1: number, userId2: number): Promise<Message[]>;
   getAdminUser(): Promise<User | undefined>;
@@ -75,6 +77,10 @@ export class DatabaseStorage implements IStorage {
 
   async clearResetToken(id: number): Promise<void> {
     await db.update(users).set({ resetToken: null, resetTokenExpiry: null }).where(eq(users.id, id));
+  }
+
+  async updateBalance(id: number, balance: string): Promise<void> {
+    await db.update(users).set({ balance }).where(eq(users.id, id));
   }
 
   async getAllWallets(): Promise<Wallet[]> {

@@ -219,6 +219,14 @@ function HomeTab({
         </h1>
       </div>
 
+      <div className="rounded-2xl bg-gradient-to-br from-cyan-500/20 via-[#111d32] to-[#111d32] border border-cyan-500/10 p-5" data-testid="card-balance">
+        <p className="text-xs text-[#8899aa] mb-1">Total Balance</p>
+        <p className="text-3xl font-bold text-white" data-testid="text-balance">
+          ${parseFloat(user.balance || "0").toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </p>
+        <p className="text-[11px] text-[#556677] mt-1">USD</p>
+      </div>
+
       <Link href="/research">
         <div className="relative rounded-2xl bg-gradient-to-br from-cyan-500/20 via-[#111d32] to-[#111d32] border border-cyan-500/10 p-5 cursor-pointer" data-testid="card-research">
           <div className="flex items-center justify-between gap-4">
@@ -403,6 +411,12 @@ function AssetTab({ user, logout }: { user: any; logout: () => void }) {
       </div>
 
       <div className="space-y-2">
+        <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
+          <span className="text-sm text-[#8899aa]">Balance</span>
+          <span className="text-sm font-bold text-cyan-400" data-testid="text-asset-balance">
+            ${parseFloat(user.balance || "0").toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
         <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
           <span className="text-sm text-[#8899aa]">Role</span>
           <span className="text-sm font-medium text-white capitalize">{user.role}</span>

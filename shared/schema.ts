@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, serial, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, serial, integer, boolean, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -9,6 +9,7 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   password: text("password").notNull(),
   role: text("role").notNull().default("user"),
+  balance: numeric("balance", { precision: 12, scale: 2 }).notNull().default("0"),
   resetToken: text("reset_token"),
   resetTokenExpiry: timestamp("reset_token_expiry"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -87,6 +88,11 @@ export const resetPasswordSchema = z.object({
 
 export const sendMessageSchema = z.object({
   content: z.string().min(1).max(2000),
+});
+
+export const updateBalanceSchema = z.object({
+  userId: z.number().int().positive(),
+  balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid amount format"),
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
