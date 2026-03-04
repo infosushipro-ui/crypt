@@ -13,6 +13,7 @@ import ForgotPasswordPage from "@/pages/forgot-password";
 import RechargePage from "@/pages/recharge";
 import RechargeDetailPage from "@/pages/recharge-detail";
 import AdminPage from "@/pages/admin";
+import LoanPage from "@/pages/loan";
 
 function Router() {
   return (
@@ -24,6 +25,7 @@ function Router() {
       <Route path="/forgot-password" component={ForgotPasswordPage} />
       <Route path="/recharge" component={RechargePage} />
       <Route path="/recharge/:coin" component={RechargeDetailPage} />
+      <Route path="/loan" component={LoanPage} />
       <Route path="/admin" component={AdminPage} />
       <Route component={NotFound} />
     </Switch>

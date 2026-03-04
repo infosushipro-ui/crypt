@@ -158,14 +158,35 @@ export default function DashboardPage() {
                   className="absolute right-0 top-full mt-2 w-56 bg-[#111d32] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden"
                   data-testid="dropdown-profile"
                 >
-                  <div className="px-4 py-3 border-b border-white/5">
-                    <p
-                      className="text-sm font-medium"
-                      data-testid="text-dropdown-name"
-                    >
-                      {user.username}
-                    </p>
-                    <p className="text-xs text-[#8899aa]">{user.email}</p>
+                  <div className="px-4 py-3 border-b border-white/5 space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <User className="w-3.5 h-3.5 text-[#556677]" />
+                      <p className="text-sm font-medium" data-testid="text-dropdown-name">{user.username}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Shield className="w-3.5 h-3.5 text-[#556677]" />
+                      <p className="text-xs text-[#8899aa]" data-testid="text-dropdown-id">ID: {String(user.id).replace(/[-\s]/g, "").padStart(5, "0").slice(-5)}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-3.5 h-3.5 text-[#556677]" />
+                      <p className="text-xs text-[#8899aa]" data-testid="text-dropdown-email">{user.email}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#556677]" />
+                      {kycData?.status === "verified" ? (
+                        <span className="flex items-center gap-1 text-xs text-green-400" data-testid="status-kyc-verified">
+                          <CheckCircle2 className="w-3 h-3" /> Verified
+                        </span>
+                      ) : kycData?.status === "pending" ? (
+                        <span className="flex items-center gap-1 text-xs text-yellow-400" data-testid="status-kyc-pending">
+                          <Clock className="w-3 h-3" /> Pending
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1 text-xs text-red-400" data-testid="status-kyc-not-verified">
+                          <XCircle className="w-3 h-3" /> Not Verified
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="py-1">
                     <button
@@ -188,20 +209,7 @@ export default function DashboardPage() {
                       data-testid="button-kyc-verification"
                     >
                       <FileText className="w-4 h-4" />
-                      <span className="flex-1 text-left">KYC Verification</span>
-                      {kycData?.status === "verified" ? (
-                        <span className="flex items-center gap-1 text-xs text-green-400" data-testid="status-kyc-verified">
-                          <CheckCircle2 className="w-3 h-3" /> Verified
-                        </span>
-                      ) : kycData?.status === "pending" ? (
-                        <span className="flex items-center gap-1 text-xs text-yellow-400" data-testid="status-kyc-pending">
-                          <Clock className="w-3 h-3" /> Pending
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1 text-xs text-red-400" data-testid="status-kyc-not-verified">
-                          <XCircle className="w-3 h-3" /> Not Verified
-                        </span>
-                      )}
+                      KYC Verification
                     </button>
                     <button
                       onClick={() => {
@@ -319,7 +327,7 @@ function HomeTab({
   const SERVICES_ROW1 = [
     { label: "Recharge", icon: Rocket, color: "#F59E0B", action: () => setLocation("/recharge") },
     { label: "Withdraw", icon: Upload, color: "#EF4444", action: () => setActiveTab("transfer") },
-    { label: "Loan", icon: HandCoins, color: "#8B5CF6" },
+    { label: "Loan", icon: HandCoins, color: "#8B5CF6", action: () => setLocation("/loan") },
   ];
 
   const SERVICES_ROW2 = [
