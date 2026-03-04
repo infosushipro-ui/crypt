@@ -55,3 +55,20 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   }
   next();
 }
+
+export function requireApprovedFactory(storageLookup: (id: number) => Promise<any>) {
+  return async function requireApproved(req: Request, res: Response, next: NextFunction) {
+    if (!req.user) return res.status(401).json({ message: "Access token required" });
+    if (req.user.role === "admin") return next();
+    try {
+      const user = await storageLookup(req.user.userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      if (user.accountStatus !== "approved") {
+        return res.status(403).json({ message: "Account pending approval" });
+      }
+      next();
+    } catch {
+      return res.status(500).json({ message: "Server error" });
+    }
+  };
+}

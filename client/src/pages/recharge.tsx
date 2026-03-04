@@ -1,5 +1,7 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
@@ -15,9 +17,17 @@ const COIN_META: Record<string, { icon: any; color: string; label: string }> = {
 };
 
 export default function RechargePage() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const { data: wallets, isLoading } = useQuery<Wallet[]>({
     queryKey: ["/api/wallets"],
   });
+
+  useEffect(() => {
+    if (user && user.accountStatus !== "approved") setLocation("/dashboard");
+  }, [user, setLocation]);
+
+  if (user && user.accountStatus !== "approved") return null;
 
   return (
     <div className="min-h-screen bg-[#0a1628] text-white">

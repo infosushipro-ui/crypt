@@ -34,6 +34,8 @@ import {
   Clock,
   Eye,
   ShieldCheck,
+  UserCheck,
+  Trash2,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
@@ -47,10 +49,11 @@ const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633" },
 };
 
-type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages" | "trades" | "settings" | "kyc";
+type AdminTab = "dashboard" | "users" | "approvals" | "username" | "password" | "wallets" | "logs" | "messages" | "trades" | "settings" | "kyc";
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "approvals", label: "User Approvals", icon: UserCheck },
   { id: "users", label: "Manage Users", icon: Users },
   { id: "kyc", label: "KYC Requests", icon: FileText },
   { id: "messages", label: "Messages", icon: MessageSquare },
@@ -209,6 +212,24 @@ export default function AdminPage() {
   const pendingKycCount = kycRequests?.filter((k: any) => k.status === "pending").length || 0;
   const unseenKycCount = Math.max(0, pendingKycCount - kycSeenCount);
 
+  const { data: pendingUsers } = useQuery<{ id: number; username: string; email: string; createdAt: string | null }[]>({
+    queryKey: ["/api/admin/pending-users"],
+    queryFn: async () => {
+      if (!token) return [];
+      const res = await fetch("/api/admin/pending-users", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!user && user.role === "admin",
+    refetchInterval: 5000,
+  });
+
+  const [approvalSeenCount, setApprovalSeenCount] = useState(0);
+  const pendingApprovalCount = pendingUsers?.length || 0;
+  const unseenApprovalCount = Math.max(0, pendingApprovalCount - approvalSeenCount);
+
   useEffect(() => {
     if (user && user.role !== "admin") setLocation("/dashboard");
   }, [user, setLocation]);
@@ -232,6 +253,9 @@ export default function AdminPage() {
     }
     if (tab === "kyc") {
       setKycSeenCount(pendingKycCount);
+    }
+    if (tab === "approvals") {
+      setApprovalSeenCount(pendingApprovalCount);
     }
   };
 
@@ -299,6 +323,11 @@ export default function AdminPage() {
                   {unseenKycCount}
                 </span>
               )}
+              {item.id === "approvals" && unseenApprovalCount > 0 && (
+                <span className="min-w-[20px] h-5 flex items-center justify-center rounded-full bg-emerald-500 text-white text-[10px] font-bold px-1.5" data-testid="badge-approvals-count">
+                  {unseenApprovalCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -333,6 +362,7 @@ export default function AdminPage() {
 
         <main className="flex-1 overflow-y-auto p-4 max-w-2xl w-full mx-auto">
           {activeTab === "dashboard" && <DashboardTab user={user} />}
+          {activeTab === "approvals" && <ApprovalsTab token={token!} />}
           {activeTab === "users" && <UsersTab token={token!} />}
           {activeTab === "messages" && <MessagesTab token={token!} user={user} />}
           {activeTab === "username" && <UsernameTab token={token!} updateUser={updateUser} user={user} />}
@@ -390,6 +420,128 @@ function DashboardTab({ user }: { user: any }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ApprovalsTab({ token }: { token: string }) {
+  const { toast } = useToast();
+
+  const { data: pendingUsers, isLoading } = useQuery<{ id: number; username: string; email: string; createdAt: string | null }[]>({
+    queryKey: ["/api/admin/pending-users"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/pending-users", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    refetchInterval: 5000,
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: async (userId: number) => {
+      const res = await fetch(`/api/admin/users/${userId}/approve`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/pending-users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Approved", description: "User has been approved and can now access the platform." });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: async (userId: number) => {
+      const res = await fetch(`/api/admin/users/${userId}/reject`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/pending-users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Rejected", description: "User has been rejected and removed from the system." });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-bold mb-1">User Approvals</h2>
+        <p className="text-sm text-[#8899aa]">Review and approve or reject new user registrations.</p>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-20 w-full rounded-xl bg-white/5" />
+          ))}
+        </div>
+      ) : !pendingUsers || pendingUsers.length === 0 ? (
+        <div className="bg-[#111d32] border border-white/5 rounded-xl p-8 text-center">
+          <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500/50 mb-3" />
+          <p className="text-sm font-medium mb-1">All Caught Up</p>
+          <p className="text-xs text-[#8899aa]">No pending user approvals at the moment.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {pendingUsers.map((u) => (
+            <div key={u.id} className="bg-[#111d32] border border-white/5 rounded-xl p-4" data-testid={`card-approval-${u.id}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0">
+                    <span className="text-amber-400 font-bold text-sm">{u.username.charAt(0).toUpperCase()}</span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm truncate">{u.username}</p>
+                    <p className="text-xs text-[#8899aa] truncate">{u.email}</p>
+                    {u.createdAt && (
+                      <p className="text-[10px] text-[#556677] mt-0.5">
+                        Signed up {new Date(u.createdAt).toLocaleDateString()} at {new Date(u.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => approveMutation.mutate(u.id)}
+                    disabled={approveMutation.isPending || rejectMutation.isPending}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
+                    data-testid={`button-approve-${u.id}`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Approve
+                  </button>
+                  <button
+                    onClick={() => rejectMutation.mutate(u.id)}
+                    disabled={approveMutation.isPending || rejectMutation.isPending}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50"
+                    data-testid={`button-reject-${u.id}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Reject
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -16,9 +16,10 @@ export default function LoanPage() {
   useEffect(() => {
     if (authLoading) return;
     if (!user) setLocation("/login");
+    if (user && user.accountStatus !== "approved") setLocation("/dashboard");
   }, [user, authLoading, setLocation]);
 
-  if (!user || !token) return null;
+  if (!user || !token || user.accountStatus !== "approved") return null;
 
   return (
     <div className="min-h-screen bg-[#0a1628] text-white flex flex-col">

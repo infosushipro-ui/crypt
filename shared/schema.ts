@@ -10,6 +10,7 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
   role: text("role").notNull().default("user"),
   balance: numeric("balance", { precision: 12, scale: 2 }).notNull().default("0"),
+  accountStatus: text("account_status").notNull().default("pending"),
   resetToken: text("reset_token"),
   resetTokenExpiry: timestamp("reset_token_expiry"),
   createdAt: timestamp("created_at").defaultNow(),

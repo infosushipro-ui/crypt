@@ -1,10 +1,11 @@
-import { useRoute, Link } from "wouter";
+import { useRoute, Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Copy, CheckCircle2, Wallet, Network, AlertTriangle } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import type { Wallet as WalletType } from "@shared/schema";
 
@@ -17,15 +18,23 @@ const COIN_META: Record<string, { icon: any; color: string; label: string; descr
 };
 
 export default function RechargeDetailPage() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const [, params] = useRoute("/recharge/:coin");
   const coin = params?.coin?.toUpperCase() || "";
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
 
+  useEffect(() => {
+    if (user && user.accountStatus !== "approved") setLocation("/dashboard");
+  }, [user, setLocation]);
+
   const { data: wallet, isLoading } = useQuery<WalletType>({
     queryKey: ["/api/wallets", coin],
     enabled: !!coin,
   });
+
+  if (user && user.accountStatus !== "approved") return null;
 
   const meta = COIN_META[coin] || {
     icon: CircleDollarSign,

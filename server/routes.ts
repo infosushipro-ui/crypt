@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword } from "./auth";
+import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword, requireApprovedFactory } from "./auth";
 import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema, transferSchema, updatePlatformSettingSchema, submitKycSchema, reviewKycSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
@@ -11,6 +11,8 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   await seedDatabase();
+
+  const requireApproved = requireApprovedFactory((id) => storage.getUser(id));
 
   app.post("/api/auth/signup", async (req, res) => {
     try {
@@ -43,7 +45,7 @@ export async function registerRoutes(
 
       const token = generateToken(user.id, user.role);
       const balances = await storage.getUserBalances(user.id);
-      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, balances } });
+      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, accountStatus: user.accountStatus, balances } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -70,7 +72,7 @@ export async function registerRoutes(
       await storage.initUserBalances(user.id);
       const token = generateToken(user.id, user.role);
       const balances = await storage.getUserBalances(user.id);
-      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, balances } });
+      return res.json({ token, user: { id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, accountStatus: user.accountStatus, balances } });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -84,7 +86,7 @@ export async function registerRoutes(
       }
       await storage.initUserBalances(user.id);
       const balances = await storage.getUserBalances(user.id);
-      return res.json({ id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, balances });
+      return res.json({ id: user.id, username: user.username, email: user.email, role: user.role, balance: user.balance, accountStatus: user.accountStatus, balances });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
     }
@@ -134,7 +136,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/auth/change-password", authenticateToken, async (req, res) => {
+  app.put("/api/auth/change-password", authenticateToken, requireApproved, async (req, res) => {
     try {
       const parsed = changePasswordSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -160,7 +162,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/auth/change-username", authenticateToken, async (req, res) => {
+  app.put("/api/auth/change-username", authenticateToken, requireApproved, async (req, res) => {
     try {
       const parsed = changeUsernameSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -181,7 +183,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/auth/change-email", authenticateToken, async (req, res) => {
+  app.put("/api/auth/change-email", authenticateToken, requireApproved, async (req, res) => {
     try {
       const parsed = changeEmailSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -266,7 +268,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/messages/send", authenticateToken, async (req, res) => {
+  app.post("/api/messages/send", authenticateToken, requireApproved, async (req, res) => {
     try {
       const parsed = sendMessageSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -288,7 +290,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/messages/conversation/:userId", authenticateToken, async (req, res) => {
+  app.get("/api/messages/conversation/:userId", authenticateToken, requireApproved, async (req, res) => {
     try {
       const currentUserId = req.user!.userId;
       const otherUserId = Number(req.params.userId);
@@ -300,7 +302,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/messages/my-conversation", authenticateToken, async (req, res) => {
+  app.get("/api/messages/my-conversation", authenticateToken, requireApproved, async (req, res) => {
     try {
       const admin = await storage.getAdminUser();
       if (!admin) {
@@ -314,7 +316,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/messages/unread-count", authenticateToken, async (req, res) => {
+  app.get("/api/messages/unread-count", authenticateToken, requireApproved, async (req, res) => {
     try {
       const count = await storage.getUnreadCountForUser(req.user!.userId);
       return res.json({ count });
@@ -350,6 +352,49 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/pending-users", authenticateToken, requireAdmin, async (_req, res) => {
+    try {
+      const pending = await storage.getPendingUsers();
+      const safeUsers = pending.map((u) => ({
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        createdAt: u.createdAt,
+      }));
+      return res.json(safeUsers);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.put("/api/admin/users/:id/approve", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const userId = Number(req.params.id);
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      if (user.role === "admin") return res.status(400).json({ message: "Cannot modify admin" });
+      if (user.accountStatus !== "pending") return res.status(400).json({ message: "User is not pending approval" });
+      await storage.approveUser(userId);
+      return res.json({ message: "User approved" });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.delete("/api/admin/users/:id/reject", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const userId = Number(req.params.id);
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      if (user.role === "admin") return res.status(400).json({ message: "Cannot delete admin" });
+      if (user.accountStatus !== "pending") return res.status(400).json({ message: "User is not pending" });
+      await storage.deleteUser(userId);
+      return res.json({ message: "User rejected and removed" });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
   app.put("/api/admin/users/balance", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const parsed = updateBalanceSchema.safeParse(req.body);
@@ -373,7 +418,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/balances", authenticateToken, async (req, res) => {
+  app.get("/api/balances", authenticateToken, requireApproved, async (req, res) => {
     try {
       await storage.initUserBalances(req.user!.userId);
       const balances = await storage.getUserBalances(req.user!.userId);
@@ -391,7 +436,7 @@ export async function registerRoutes(
     BTC: 0.0005, ETH: 0.005, USDT: 1, USDC: 1, DOGE: 2,
   };
 
-  app.get("/api/exchange-rate", authenticateToken, async (req, res) => {
+  app.get("/api/exchange-rate", authenticateToken, requireApproved, async (req, res) => {
     try {
       const from = (req.query.from as string || "").toUpperCase();
       const to = (req.query.to as string || "").toUpperCase();
@@ -414,7 +459,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/transfers", authenticateToken, async (req, res) => {
+  app.post("/api/transfers", authenticateToken, requireApproved, async (req, res) => {
     try {
       const parsed = transferSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -498,7 +543,7 @@ export async function registerRoutes(
     }
   }
 
-  app.post("/api/trades", authenticateToken, async (req, res) => {
+  app.post("/api/trades", authenticateToken, requireApproved, async (req, res) => {
     try {
       const parsed = createTradeSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -540,7 +585,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/trades/active", authenticateToken, async (req, res) => {
+  app.get("/api/trades/active", authenticateToken, requireApproved, async (req, res) => {
     try {
       const trade = await storage.getActiveTradeForUser(req.user!.userId);
       if (!trade) return res.json(null);
@@ -635,7 +680,7 @@ export async function registerRoutes(
   });
 
   // KYC Routes
-  app.get("/api/kyc", authenticateToken, async (req, res) => {
+  app.get("/api/kyc", authenticateToken, requireApproved, async (req, res) => {
     try {
       const kyc = await storage.getKycByUserId(req.user!.userId);
       res.json(kyc || null);
@@ -644,7 +689,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/kyc", authenticateToken, async (req, res) => {
+  app.post("/api/kyc", authenticateToken, requireApproved, async (req, res) => {
     try {
       const parsed = submitKycSchema.safeParse(req.body);
       if (!parsed.success) {

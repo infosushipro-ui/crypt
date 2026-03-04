@@ -14,11 +14,14 @@ export async function seedDatabase() {
   const existingAdmin = await storage.getUserByEmail("admin@cryptoapp.com");
   if (!existingAdmin) {
     const hashedPassword = await hashPassword("admin123");
-    await storage.createUser({
+    const admin = await storage.createUser({
       username: "admin",
       email: "admin@cryptoapp.com",
       password: hashedPassword,
       role: "admin",
     });
+    await storage.approveUser(admin.id);
+  } else if (existingAdmin.accountStatus !== "approved") {
+    await storage.approveUser(existingAdmin.id);
   }
 }

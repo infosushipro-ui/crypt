@@ -15,6 +15,9 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Dark-themed Sushi Pro branded landing page
 - KYC verification system: users submit identity details (full name, CNIC, date of birth, address, phone), status shown in profile dropdown (Not Verified / Pending / Verified), admin can review and approve/reject
 - User signup/login with JWT authentication (email + username must be unique)
+- User approval system: new signups get "pending" status, admin must approve before user can access the platform; rejected users are deleted from the database entirely
+- Pending users see a beautiful waiting page with status indicators, auto-polls every 5s for approval
+- Backend enforces approval: all user-facing API routes require "approved" accountStatus (returns 403 for pending users)
 - Role-based access control: admin can't use client login, clients can't use admin login
 - Separate session tokens: admin and client sessions stored independently (admin_token / token in localStorage), allowing simultaneous login in same browser without conflicts
 - Logged-in users redirected away from login/signup/forgot-password pages to their dashboard
@@ -30,6 +33,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Market tab: coin list → click to see real-time price, 24h change, and candlestick chart (1D/7D/30D/90D)
 - Admin panel at /admin with sidebar navigation:
   - Dashboard overview
+  - User Approvals (view pending signups, approve or reject with notification badge)
   - Manage Users (view users, set per-coin balances with coin selector)
   - Messages (user conversations with unread notification badges)
   - Manage Trades (view pending trades with coin info, Win/Loss buttons)
@@ -54,7 +58,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 
 ## Database Schema
 
-- **users**: id, username, email, password (hashed), role, balance (legacy numeric), resetToken, resetTokenExpiry, createdAt
+- **users**: id, username, email, password (hashed), role, balance (legacy numeric), accountStatus (pending/approved), resetToken, resetTokenExpiry, createdAt
 - **user_balances**: id, userId, coinName (BTC/ETH/USDT/USDC/DOGE), balance (numeric 18,8)
 - **transfer_logs**: id, userId, fromCoin, toCoin, fromAmount, toAmount, rate, fee, createdAt
 - **wallets**: id, coinName, walletAddress, networks (text array), updatedAt
@@ -111,6 +115,9 @@ shared/
 - PUT /api/admin/wallets/:coin (admin only)
 - GET /api/admin/wallet-logs (admin only)
 - GET /api/admin/users (admin only - list non-admin users with balances)
+- GET /api/admin/pending-users (admin only - list users with pending accountStatus)
+- PUT /api/admin/users/:id/approve (admin only - approve pending user)
+- DELETE /api/admin/users/:id/reject (admin only - reject and delete pending user)
 - PUT /api/admin/users/balance (admin only - set user per-coin balance: userId, coinName, balance)
 - POST /api/messages/send, GET /api/messages/my-conversation
 - GET /api/messages/conversation/:userId, GET /api/admin/conversations

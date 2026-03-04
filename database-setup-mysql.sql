@@ -1,4 +1,5 @@
 -- 1. Users table
+-- account_status: 'pending' (default for new signups), 'approved' (admin approved), deleted on reject
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,
@@ -6,6 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
   password TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'user',
   balance DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+  account_status TEXT NOT NULL DEFAULT 'pending',
   reset_token TEXT,
   reset_token_expiry TIMESTAMP,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -108,14 +110,15 @@ CREATE TABLE IF NOT EXISTS kyc_requests (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- 10. Seed admin user (password: admin123)
-INSERT INTO users (username, email, password, role, balance)
+-- 10. Seed admin user (password: admin123, account_status: approved)
+INSERT INTO users (username, email, password, role, balance, account_status)
 VALUES (
   'admin',
   'admin@cryptoapp.com',
   '$2b$10$xdUnTo/YffYA9fwv9gd9VOe2vaim20iZC1ry2YXZNWv85aCaTgbtu',
   'admin',
-  0.00
+  0.00,
+  'approved'
 )
 ON CONFLICT (username) DO NOTHING;
 

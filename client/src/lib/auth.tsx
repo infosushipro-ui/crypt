@@ -13,6 +13,7 @@ interface AuthUser {
   email: string;
   role: string;
   balance: string;
+  accountStatus?: string;
   balances?: UserBalanceData[];
 }
 

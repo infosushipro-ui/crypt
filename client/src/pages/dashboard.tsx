@@ -80,7 +80,7 @@ export default function DashboardPage() {
     if (!user || user.role === "admin") return;
     const interval = setInterval(() => {
       refreshUser();
-    }, 10000);
+    }, 5000);
     return () => clearInterval(interval);
   }, [user, refreshUser]);
 
@@ -121,6 +121,66 @@ export default function DashboardPage() {
   }, [user, authLoading, setLocation]);
 
   if (authLoading || !user || user.role === "admin") return null;
+
+  if (user.accountStatus !== "approved") {
+    return (
+      <div className="min-h-screen bg-[#0a1628] text-white flex flex-col items-center justify-center px-6">
+        <div className="w-full max-w-md text-center space-y-8">
+          <div className="relative mx-auto w-24 h-24">
+            <div className="absolute inset-0 rounded-full bg-cyan-500/20 animate-ping" style={{ animationDuration: "2s" }} />
+            <div className="relative w-24 h-24 rounded-full bg-gradient-to-br from-cyan-500/30 to-blue-600/30 border border-cyan-500/20 flex items-center justify-center">
+              <Clock className="w-10 h-10 text-cyan-400" />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h1 className="text-2xl font-bold">
+              Account <span className="text-cyan-400">Pending</span>
+            </h1>
+            <p className="text-[#8899aa] text-sm leading-relaxed">
+              Your account is currently under review. Our team will verify and approve your account shortly. You will be able to access all features once approved.
+            </p>
+          </div>
+
+          <div className="bg-[#111d32] border border-white/5 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-cyan-500/10 flex items-center justify-center shrink-0">
+                <Shield className="w-5 h-5 text-cyan-400" />
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-medium">Verification in Progress</p>
+                <p className="text-xs text-[#8899aa]">This usually takes a few minutes</p>
+              </div>
+            </div>
+            <div className="h-px bg-white/5" />
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-medium">Account Created</p>
+                <p className="text-xs text-[#8899aa]">Your details have been submitted</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 justify-center text-[#556677]">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span className="text-xs">Checking approval status...</span>
+          </div>
+
+          <button
+            onClick={logout}
+            className="text-sm text-red-400 hover:text-red-300 transition-colors"
+            data-testid="button-pending-logout"
+          >
+            <LogOut className="w-4 h-4 inline mr-1.5" />
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0a1628] text-white flex flex-col">

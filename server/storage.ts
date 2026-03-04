@@ -55,6 +55,10 @@ export interface IStorage {
   submitKyc(userId: number, data: { fullName: string; cnic: string; dateOfBirth: string; address: string; phone: string }): Promise<KycRequest>;
   getAllKycRequests(): Promise<(KycRequest & { username: string; email: string })[]>;
   reviewKyc(kycId: number, status: string, adminNote?: string): Promise<KycRequest>;
+
+  getPendingUsers(): Promise<User[]>;
+  approveUser(userId: number): Promise<void>;
+  deleteUser(userId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -376,6 +380,23 @@ export class DatabaseStorage implements IStorage {
       reviewedAt: new Date(),
     }).where(eq(kycRequests.id, kycId)).returning();
     return kyc;
+  }
+
+  async getPendingUsers(): Promise<User[]> {
+    return db.select().from(users).where(eq(users.accountStatus, "pending"));
+  }
+
+  async approveUser(userId: number): Promise<void> {
+    await db.update(users).set({ accountStatus: "approved" }).where(eq(users.id, userId));
+  }
+
+  async deleteUser(userId: number): Promise<void> {
+    await db.delete(userBalances).where(eq(userBalances.userId, userId));
+    await db.delete(transferLogs).where(eq(transferLogs.userId, userId));
+    await db.delete(trades).where(eq(trades.userId, userId));
+    await db.delete(messages).where(or(eq(messages.senderId, userId), eq(messages.receiverId, userId)));
+    await db.delete(kycRequests).where(eq(kycRequests.userId, userId));
+    await db.delete(users).where(eq(users.id, userId));
   }
 }
 
