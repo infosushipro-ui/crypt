@@ -57,7 +57,7 @@ export default function SignupPage() {
           </button>
         </Link>
         <span className="font-bold text-base tracking-tight">
-          KRYPT<span className="text-cyan-400">X</span>
+          Sushi <span className="text-cyan-400">Pro</span>
         </span>
       </div>
 
@@ -68,7 +68,7 @@ export default function SignupPage() {
               <div className="w-5 h-5 rounded-full bg-cyan-400" />
             </div>
             <h1 className="text-xl font-bold mb-1">Create Account</h1>
-            <p className="text-sm text-[#8899aa]">Join KRYPTX and explore crypto</p>
+            <p className="text-sm text-[#8899aa]">Join Sushi Pro and explore crypto</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">

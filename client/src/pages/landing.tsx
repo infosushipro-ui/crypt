@@ -55,7 +55,7 @@ export default function LandingPage() {
               <div className="w-4 h-4 rounded-full bg-cyan-400" />
             </div>
             <span className="font-bold text-lg tracking-tight" data-testid="text-brand">
-              KRYPT<span className="text-cyan-400">X</span>
+              Sushi <span className="text-cyan-400">Pro</span>
             </span>
           </div>
           <Link href="/login">
@@ -148,7 +148,7 @@ export default function LandingPage() {
 
         <footer className="border-t border-white/5 px-4 py-6 text-center">
           <p className="text-xs text-[#8899aa]">
-            KRYPT<span className="text-cyan-400">X</span> &mdash; Secure Crypto Platform
+            Sushi <span className="text-cyan-400">Pro</span> &mdash; Secure Crypto Platform
           </p>
         </footer>
       </main>

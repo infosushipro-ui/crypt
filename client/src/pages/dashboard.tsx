@@ -35,10 +35,15 @@ import {
   DollarSign,
   Upload,
   AlertTriangle,
+  ShieldCheck,
+  Clock,
+  XCircle,
+  CheckCircle2,
+  FileText,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType, Message, Trade, UserBalance } from "@shared/schema";
+import type { Wallet as WalletType, Message, Trade, UserBalance, KycRequest } from "@shared/schema";
 
 const COIN_META: Record<string, { icon: any; color: string; label: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A", label: "Bitcoin" },
@@ -65,6 +70,7 @@ export default function DashboardPage() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [kycOpen, setKycOpen] = useState(false);
 
   const { data: wallets, isLoading } = useQuery<WalletType[]>({
     queryKey: ["/api/wallets"],
@@ -94,6 +100,19 @@ export default function DashboardPage() {
 
   const unreadCount = unreadData?.count || 0;
 
+  const { data: kycData, isLoading: kycLoading } = useQuery<KycRequest | null>({
+    queryKey: ["/api/kyc"],
+    queryFn: async () => {
+      if (!token) return null;
+      const res = await fetch("/api/kyc", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!user && user.role !== "admin",
+  });
+
   useEffect(() => {
     if (authLoading) return;
     const hasToken = !!localStorage.getItem("token");
@@ -112,7 +131,7 @@ export default function DashboardPage() {
               <div className="w-4 h-4 rounded-full bg-cyan-400" />
             </div>
             <span className="font-bold text-base tracking-tight">
-              KRYPT<span className="text-cyan-400">X</span>
+              Sushi <span className="text-cyan-400">Pro</span>
             </span>
           </div>
           <div className="relative">
@@ -159,6 +178,30 @@ export default function DashboardPage() {
                     >
                       <KeyRound className="w-4 h-4" />
                       Account Settings
+                    </button>
+                    <button
+                      onClick={() => {
+                        setProfileOpen(false);
+                        setKycOpen(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-[#8899aa] hover:bg-white/5 transition-colors"
+                      data-testid="button-kyc-verification"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span className="flex-1 text-left">KYC Verification</span>
+                      {kycData?.status === "verified" ? (
+                        <span className="flex items-center gap-1 text-xs text-green-400" data-testid="status-kyc-verified">
+                          <CheckCircle2 className="w-3 h-3" /> Verified
+                        </span>
+                      ) : kycData?.status === "pending" ? (
+                        <span className="flex items-center gap-1 text-xs text-yellow-400" data-testid="status-kyc-pending">
+                          <Clock className="w-3 h-3" /> Pending
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1 text-xs text-red-400" data-testid="status-kyc-not-verified">
+                          <XCircle className="w-3 h-3" /> Not Verified
+                        </span>
+                      )}
                     </button>
                     <button
                       onClick={() => {
@@ -228,6 +271,17 @@ export default function DashboardPage() {
           token={token!}
           updateUser={updateUser}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {kycOpen && (
+        <KycModal
+          token={token!}
+          kycData={kycData || null}
+          onClose={() => {
+            setKycOpen(false);
+            queryClient.invalidateQueries({ queryKey: ["/api/kyc"] });
+          }}
         />
       )}
 
@@ -1667,6 +1721,222 @@ function AssetTab({ user, logout }: { user: any; logout: () => void }) {
         <LogOut className="w-4 h-4" />
         Sign Out
       </button>
+    </div>
+  );
+}
+
+function KycModal({
+  token,
+  kycData,
+  onClose,
+}: {
+  token: string;
+  kycData: KycRequest | null;
+  onClose: () => void;
+}) {
+  const { toast } = useToast();
+  const [fullName, setFullName] = useState("");
+  const [cnic, setCnic] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/kyc", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ fullName, cnic, dateOfBirth, address, phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      toast({ title: "KYC Submitted", description: "Your verification request has been submitted." });
+      queryClient.invalidateQueries({ queryKey: ["/api/kyc"] });
+      onClose();
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const canSubmit = !kycData || kycData.status === "rejected";
+
+  return (
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" data-testid="modal-kyc">
+      <div className="bg-[#111d32] rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto border border-white/10">
+        <div className="flex items-center justify-between p-4 border-b border-white/5">
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-cyan-400" />
+            KYC Verification
+          </h2>
+          <button onClick={onClose} data-testid="button-close-kyc">
+            <X className="w-5 h-5 text-[#8899aa]" />
+          </button>
+        </div>
+
+        <div className="p-4">
+          <div className="mb-4 p-3 rounded-xl border border-white/10 bg-[#0a1628]">
+            <div className="flex items-center gap-3">
+              {kycData?.status === "verified" ? (
+                <>
+                  <CheckCircle2 className="w-8 h-8 text-green-400" />
+                  <div>
+                    <p className="text-sm font-semibold text-green-400" data-testid="text-kyc-status">Verified</p>
+                    <p className="text-xs text-[#8899aa]">Your identity has been verified successfully.</p>
+                  </div>
+                </>
+              ) : kycData?.status === "pending" ? (
+                <>
+                  <Clock className="w-8 h-8 text-yellow-400" />
+                  <div>
+                    <p className="text-sm font-semibold text-yellow-400" data-testid="text-kyc-status">Pending Review</p>
+                    <p className="text-xs text-[#8899aa]">Your KYC request is under review. Please wait for admin approval.</p>
+                  </div>
+                </>
+              ) : kycData?.status === "rejected" ? (
+                <>
+                  <XCircle className="w-8 h-8 text-red-400" />
+                  <div>
+                    <p className="text-sm font-semibold text-red-400" data-testid="text-kyc-status">Rejected</p>
+                    <p className="text-xs text-[#8899aa]">
+                      {kycData.adminNote ? `Reason: ${kycData.adminNote}` : "Your KYC was rejected. You can resubmit."}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <XCircle className="w-8 h-8 text-red-400" />
+                  <div>
+                    <p className="text-sm font-semibold text-red-400" data-testid="text-kyc-status">Not Verified</p>
+                    <p className="text-xs text-[#8899aa]">Please submit your KYC details to get verified.</p>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {kycData?.status === "verified" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-2 rounded-lg bg-[#0a1628]">
+                  <p className="text-[10px] text-[#8899aa] uppercase">Full Name</p>
+                  <p className="text-sm" data-testid="text-kyc-fullname">{kycData.fullName}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-[#0a1628]">
+                  <p className="text-[10px] text-[#8899aa] uppercase">CNIC</p>
+                  <p className="text-sm" data-testid="text-kyc-cnic">{kycData.cnic}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-[#0a1628]">
+                  <p className="text-[10px] text-[#8899aa] uppercase">Date of Birth</p>
+                  <p className="text-sm" data-testid="text-kyc-dob">{kycData.dateOfBirth}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-[#0a1628]">
+                  <p className="text-[10px] text-[#8899aa] uppercase">Phone</p>
+                  <p className="text-sm" data-testid="text-kyc-phone">{kycData.phone}</p>
+                </div>
+              </div>
+              <div className="p-2 rounded-lg bg-[#0a1628]">
+                <p className="text-[10px] text-[#8899aa] uppercase">Address</p>
+                <p className="text-sm" data-testid="text-kyc-address">{kycData.address}</p>
+              </div>
+            </div>
+          )}
+
+          {kycData?.status === "pending" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-2 rounded-lg bg-[#0a1628]">
+                  <p className="text-[10px] text-[#8899aa] uppercase">Full Name</p>
+                  <p className="text-sm">{kycData.fullName}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-[#0a1628]">
+                  <p className="text-[10px] text-[#8899aa] uppercase">CNIC</p>
+                  <p className="text-sm">{kycData.cnic}</p>
+                </div>
+              </div>
+              <p className="text-xs text-[#8899aa] text-center mt-2">Submitted details are awaiting admin review.</p>
+            </div>
+          )}
+
+          {canSubmit && (
+            <form onSubmit={handleSubmit} className="space-y-3 mt-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-[#8899aa]">Full Name</Label>
+                <Input
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your full legal name"
+                  className="bg-[#0a1628] border-white/10 h-10"
+                  required
+                  data-testid="input-kyc-fullname"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-[#8899aa]">CNIC / National ID</Label>
+                <Input
+                  value={cnic}
+                  onChange={(e) => setCnic(e.target.value)}
+                  placeholder="Enter your CNIC number"
+                  className="bg-[#0a1628] border-white/10 h-10"
+                  required
+                  data-testid="input-kyc-cnic"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-[#8899aa]">Date of Birth</Label>
+                <Input
+                  type="date"
+                  value={dateOfBirth}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  className="bg-[#0a1628] border-white/10 h-10"
+                  required
+                  data-testid="input-kyc-dob"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-[#8899aa]">Phone Number</Label>
+                <Input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Enter your phone number"
+                  className="bg-[#0a1628] border-white/10 h-10"
+                  required
+                  data-testid="input-kyc-phone"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-[#8899aa]">Full Address</Label>
+                <Input
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Enter your residential address"
+                  className="bg-[#0a1628] border-white/10 h-10"
+                  required
+                  data-testid="input-kyc-address"
+                />
+              </div>
+              <p className="text-[10px] text-[#8899aa]">
+                Note: CNIC picture upload will be available soon. For now, please provide your details above.
+              </p>
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="w-full bg-cyan-500 hover:bg-cyan-600 text-black font-bold h-10"
+                data-testid="button-submit-kyc"
+              >
+                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Submit KYC"}
+              </Button>
+            </form>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

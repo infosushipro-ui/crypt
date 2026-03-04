@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePassword } from "./auth";
-import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema, transferSchema, updatePlatformSettingSchema } from "@shared/schema";
+import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema, transferSchema, updatePlatformSettingSchema, submitKycSchema, reviewKycSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
 
@@ -631,6 +631,52 @@ export async function registerRoutes(
       return res.json({ minBet });
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
+    }
+  });
+
+  // KYC Routes
+  app.get("/api/kyc", authenticateToken, async (req, res) => {
+    try {
+      const kyc = await storage.getKycByUserId(req.user!.userId);
+      res.json(kyc || null);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.post("/api/kyc", authenticateToken, async (req, res) => {
+    try {
+      const parsed = submitKycSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+      const kyc = await storage.submitKyc(req.user!.userId, parsed.data);
+      res.json(kyc);
+    } catch (e: any) {
+      res.status(400).json({ message: e.message });
+    }
+  });
+
+  app.get("/api/admin/kyc", authenticateToken, requireAdmin, async (_req, res) => {
+    try {
+      const requests = await storage.getAllKycRequests();
+      res.json(requests);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+
+  app.put("/api/admin/kyc/:id", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const kycId = parseInt(req.params.id);
+      const parsed = reviewKycSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+      const kyc = await storage.reviewKyc(kycId, parsed.data.status, parsed.data.adminNote);
+      res.json(kyc);
+    } catch (e: any) {
+      res.status(400).json({ message: e.message });
     }
   });
 

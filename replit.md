@@ -1,6 +1,6 @@
-# KRYPTX - Crypto Platform
+# Sushi Pro - Crypto Platform
 
-A mobile-first PERN stack crypto application with JWT authentication, admin panel, wallet management, multi-coin balance system, real-time market charts, trading/betting game, coin swap/transfer, and customer support chat. Dark-themed KRYPTX branding.
+A mobile-first PERN stack crypto application with JWT authentication, admin panel, wallet management, multi-coin balance system, real-time market charts, trading/betting game, coin swap/transfer, KYC verification, and customer support chat. Dark-themed Sushi Pro branding.
 
 ## Tech Stack
 
@@ -12,7 +12,8 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 
 ## Features
 
-- Dark-themed KRYPTX branded landing page
+- Dark-themed Sushi Pro branded landing page
+- KYC verification system: users submit identity details (full name, CNIC, date of birth, address, phone), status shown in profile dropdown (Not Verified / Pending / Verified), admin can review and approve/reject
 - User signup/login with JWT authentication (email + username must be unique)
 - Role-based access control: admin can't use client login, clients can't use admin login
 - Separate session tokens: admin and client sessions stored independently (admin_token / token in localStorage), allowing simultaneous login in same browser without conflicts
@@ -67,7 +68,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 ```
 client/src/
   lib/auth.tsx              - Auth context provider (separate admin/client tokens, 10s balance polling, 401 auto-logout)
-  pages/landing.tsx         - KRYPTX branded landing page (dark theme)
+  pages/landing.tsx         - Sushi Pro branded landing page (dark theme)
   pages/dashboard.tsx       - User dashboard with bottom navbar, multi-coin balances, service grid, market charts, trade with coin selection + real-time CoinGecko candlestick chart, profile dropdown, settings modal, chat dialog
   pages/login.tsx           - User login page (blocks admin accounts)
   pages/signup.tsx          - User signup page

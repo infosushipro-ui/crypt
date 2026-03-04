@@ -1,6 +1,6 @@
-# KRYPTX - Crypto Trading Platform
+# Sushi Pro - Crypto Trading Platform
 
-A mobile-first full-stack crypto trading platform built with the PERN stack (PostgreSQL, Express, React, Node.js). Features JWT authentication, role-based access control (user/admin), multi-coin wallet management, real-time market data with candlestick charts, a trading/betting game system with admin-controlled outcomes, coin swap/transfer with live exchange rates, and integrated customer support chat. Dark-themed KRYPTX branding throughout.
+A mobile-first full-stack crypto trading platform built with the PERN stack (PostgreSQL, Express, React, Node.js). Features JWT authentication, role-based access control (user/admin), multi-coin wallet management, real-time market data with candlestick charts, a trading/betting game system with admin-controlled outcomes, coin swap/transfer with live exchange rates, and integrated customer support chat. Dark-themed Sushi Pro branding throughout.
 
 ---
 
@@ -284,7 +284,7 @@ client/src/
     auth.tsx                  - Auth context provider (JWT, user state, balances)
     queryClient.ts            - TanStack Query client configuration
   pages/
-    landing.tsx               - KRYPTX branded landing page (dark theme)
+    landing.tsx               - Sushi Pro branded landing page (dark theme)
     login.tsx                 - User login page (blocks admin accounts)
     signup.tsx                - User registration page
     forgot-password.tsx       - Password reset flow

@@ -1,7 +1,7 @@
 import { eq, and, or, desc, sql, lt } from "drizzle-orm";
 import { db } from "./db";
-import { users, wallets, walletChangeLogs, messages, trades, userBalances, transferLogs, platformSettings } from "@shared/schema";
-import type { User, Wallet, WalletChangeLog, InsertUser, Message, Trade, UserBalance, TransferLog, PlatformSetting } from "@shared/schema";
+import { users, wallets, walletChangeLogs, messages, trades, userBalances, transferLogs, platformSettings, kycRequests } from "@shared/schema";
+import type { User, Wallet, WalletChangeLog, InsertUser, Message, Trade, UserBalance, TransferLog, PlatformSetting, KycRequest } from "@shared/schema";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -50,6 +50,11 @@ export interface IStorage {
   getPlatformSetting(key: string): Promise<string | undefined>;
   setPlatformSetting(key: string, value: string): Promise<void>;
   getUnreadCountForUser(userId: number): Promise<number>;
+
+  getKycByUserId(userId: number): Promise<KycRequest | undefined>;
+  submitKyc(userId: number, data: { fullName: string; cnic: string; dateOfBirth: string; address: string; phone: string }): Promise<KycRequest>;
+  getAllKycRequests(): Promise<(KycRequest & { username: string; email: string })[]>;
+  reviewKyc(kycId: number, status: string, adminNote?: string): Promise<KycRequest>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -320,6 +325,57 @@ export class DatabaseStorage implements IStorage {
       and(eq(messages.senderId, admin.id), eq(messages.receiverId, userId), eq(messages.isRead, false))
     );
     return unread.length;
+  }
+
+  async getKycByUserId(userId: number): Promise<KycRequest | undefined> {
+    const [kyc] = await db.select().from(kycRequests).where(eq(kycRequests.userId, userId)).orderBy(desc(kycRequests.createdAt)).limit(1);
+    return kyc;
+  }
+
+  async submitKyc(userId: number, data: { fullName: string; cnic: string; dateOfBirth: string; address: string; phone: string }): Promise<KycRequest> {
+    const existing = await this.getKycByUserId(userId);
+    if (existing && existing.status === "pending") {
+      throw new Error("You already have a pending KYC request");
+    }
+    if (existing && existing.status === "verified") {
+      throw new Error("Your KYC is already verified");
+    }
+    if (existing) {
+      await db.delete(kycRequests).where(eq(kycRequests.id, existing.id));
+    }
+    const [kyc] = await db.insert(kycRequests).values({
+      userId,
+      fullName: data.fullName,
+      cnic: data.cnic,
+      dateOfBirth: data.dateOfBirth,
+      address: data.address,
+      phone: data.phone,
+      status: "pending",
+    }).returning();
+    return kyc;
+  }
+
+  async getAllKycRequests(): Promise<(KycRequest & { username: string; email: string })[]> {
+    const allKyc = await db.select().from(kycRequests).orderBy(desc(kycRequests.createdAt));
+    const result = [];
+    for (const kyc of allKyc) {
+      const user = await this.getUser(kyc.userId);
+      result.push({
+        ...kyc,
+        username: user?.username || "Unknown",
+        email: user?.email || "Unknown",
+      });
+    }
+    return result;
+  }
+
+  async reviewKyc(kycId: number, status: string, adminNote?: string): Promise<KycRequest> {
+    const [kyc] = await db.update(kycRequests).set({
+      status,
+      adminNote: adminNote || null,
+      reviewedAt: new Date(),
+    }).where(eq(kycRequests.id, kycId)).returning();
+    return kyc;
   }
 }
 

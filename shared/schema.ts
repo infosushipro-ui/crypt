@@ -81,6 +81,20 @@ export const platformSettings = pgTable("platform_settings", {
   value: text("value").notNull(),
 });
 
+export const kycRequests = pgTable("kyc_requests", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  fullName: text("full_name").notNull(),
+  cnic: text("cnic").notNull(),
+  dateOfBirth: text("date_of_birth").notNull(),
+  address: text("address").notNull(),
+  phone: text("phone").notNull(),
+  status: text("status").notNull().default("pending"),
+  adminNote: text("admin_note"),
+  createdAt: timestamp("created_at").defaultNow(),
+  reviewedAt: timestamp("reviewed_at"),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -160,6 +174,19 @@ export const transferSchema = z.object({
   amount: z.string().regex(/^\d+(\.\d{1,8})?$/, "Invalid amount format"),
 });
 
+export const submitKycSchema = z.object({
+  fullName: z.string().min(2).max(100),
+  cnic: z.string().min(5).max(30),
+  dateOfBirth: z.string().min(1),
+  address: z.string().min(5).max(500),
+  phone: z.string().min(5).max(20),
+});
+
+export const reviewKycSchema = z.object({
+  status: z.enum(["verified", "rejected"]),
+  adminNote: z.string().optional(),
+});
+
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Wallet = typeof wallets.$inferSelect;
@@ -169,3 +196,4 @@ export type Trade = typeof trades.$inferSelect;
 export type UserBalance = typeof userBalances.$inferSelect;
 export type TransferLog = typeof transferLogs.$inferSelect;
 export type PlatformSetting = typeof platformSettings.$inferSelect;
+export type KycRequest = typeof kycRequests.$inferSelect;

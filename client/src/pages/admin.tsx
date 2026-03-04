@@ -29,10 +29,15 @@ import {
   TrendingUp,
   Check,
   XCircle,
+  FileText,
+  CheckCircle2,
+  Clock,
+  Eye,
+  ShieldCheck,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
-import type { Wallet as WalletType, WalletChangeLog, Message, Trade, UserBalance } from "@shared/schema";
+import type { Wallet as WalletType, WalletChangeLog, Message, Trade, UserBalance, KycRequest } from "@shared/schema";
 
 const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   BTC: { icon: SiBitcoin, color: "#F7931A" },
@@ -42,11 +47,12 @@ const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633" },
 };
 
-type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages" | "trades" | "settings";
+type AdminTab = "dashboard" | "users" | "username" | "password" | "wallets" | "logs" | "messages" | "trades" | "settings" | "kyc";
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "users", label: "Manage Users", icon: Users },
+  { id: "kyc", label: "KYC Requests", icon: FileText },
   { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "trades", label: "Manage Trades", icon: ArrowLeftRight },
   { id: "settings", label: "Trade Settings", icon: DollarSign },
@@ -228,7 +234,7 @@ export default function AdminPage() {
               <div className="w-4 h-4 rounded-full bg-cyan-400" />
             </div>
             <span className="font-bold text-sm tracking-tight">
-              KRYPT<span className="text-cyan-400">X</span>
+              Sushi <span className="text-cyan-400">Pro</span>
               <span className="text-[#8899aa] text-xs ml-1">Admin</span>
             </span>
           </div>
@@ -308,6 +314,7 @@ export default function AdminPage() {
           {activeTab === "wallets" && <WalletsTab token={token!} />}
           {activeTab === "trades" && <TradesTab token={token!} />}
           {activeTab === "settings" && <TradeSettingsTab token={token!} />}
+          {activeTab === "kyc" && <KycTab token={token!} />}
           {activeTab === "logs" && <LogsTab token={token!} />}
         </main>
       </div>
@@ -1456,6 +1463,201 @@ function LogsTab({ token }: { token: string }) {
               </div>
             );
           })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function KycTab({ token }: { token: string }) {
+  const { toast } = useToast();
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [adminNotes, setAdminNotes] = useState<Record<number, string>>({});
+  const [processing, setProcessing] = useState<number | null>(null);
+
+  const { data: kycRequests, isLoading } = useQuery<(KycRequest & { username: string; email: string })[]>({
+    queryKey: ["/api/admin/kyc"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/kyc", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to fetch KYC requests");
+      return res.json();
+    },
+    refetchInterval: 10000,
+  });
+
+  const handleReview = async (kycId: number, status: "verified" | "rejected") => {
+    setProcessing(kycId);
+    try {
+      const note = adminNotes[kycId] || undefined;
+      const res = await fetch(`/api/admin/kyc/${kycId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status, adminNote: note }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      toast({ title: "Success", description: `KYC ${status === "verified" ? "approved" : "rejected"} successfully.` });
+      setAdminNotes((prev) => { const next = { ...prev }; delete next[kycId]; return next; });
+      setExpandedId(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/kyc"] });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setProcessing(null);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <h2 className="text-xl font-bold flex items-center gap-2">
+          <FileText className="w-5 h-5 text-cyan-400" /> KYC Requests
+        </h2>
+        {[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 bg-white/5 rounded-xl" />)}
+      </div>
+    );
+  }
+
+  const pending = kycRequests?.filter((k) => k.status === "pending") || [];
+  const reviewed = kycRequests?.filter((k) => k.status !== "pending") || [];
+
+  return (
+    <div className="space-y-6" data-testid="admin-kyc-tab">
+      <h2 className="text-xl font-bold flex items-center gap-2">
+        <FileText className="w-5 h-5 text-cyan-400" /> KYC Requests
+      </h2>
+
+      {pending.length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-yellow-400 flex items-center gap-2">
+            <Clock className="w-4 h-4" /> Pending ({pending.length})
+          </h3>
+          {pending.map((kyc) => (
+            <div key={kyc.id} className="bg-[#111d32] border border-white/10 rounded-xl overflow-hidden" data-testid={`kyc-card-${kyc.id}`}>
+              <div
+                className="p-4 flex items-center justify-between cursor-pointer hover:bg-white/5 transition-colors"
+                onClick={() => setExpandedId(expandedId === kyc.id ? null : kyc.id)}
+              >
+                <div className="flex items-center gap-3">
+                  <Clock className="w-5 h-5 text-yellow-400" />
+                  <div>
+                    <p className="text-sm font-medium">{kyc.username}</p>
+                    <p className="text-xs text-[#8899aa]">{kyc.email}</p>
+                  </div>
+                </div>
+                <Badge className="bg-yellow-400/10 text-yellow-400 border-yellow-400/20">Pending</Badge>
+              </div>
+              {expandedId === kyc.id && (
+                <div className="px-4 pb-4 space-y-3 border-t border-white/5 pt-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-2 rounded-lg bg-[#0a1628]">
+                      <p className="text-[10px] text-[#8899aa] uppercase">Full Name</p>
+                      <p className="text-sm" data-testid="text-kyc-admin-fullname">{kyc.fullName}</p>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[#0a1628]">
+                      <p className="text-[10px] text-[#8899aa] uppercase">CNIC</p>
+                      <p className="text-sm" data-testid="text-kyc-admin-cnic">{kyc.cnic}</p>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[#0a1628]">
+                      <p className="text-[10px] text-[#8899aa] uppercase">Date of Birth</p>
+                      <p className="text-sm">{kyc.dateOfBirth}</p>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[#0a1628]">
+                      <p className="text-[10px] text-[#8899aa] uppercase">Phone</p>
+                      <p className="text-sm">{kyc.phone}</p>
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-[#0a1628]">
+                    <p className="text-[10px] text-[#8899aa] uppercase">Address</p>
+                    <p className="text-sm">{kyc.address}</p>
+                  </div>
+                  <div className="p-2 rounded-lg bg-[#0a1628]">
+                    <p className="text-[10px] text-[#8899aa] uppercase">Submitted</p>
+                    <p className="text-sm">{kyc.createdAt ? new Date(kyc.createdAt).toLocaleString() : "N/A"}</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-[#8899aa]">Admin Note (optional)</Label>
+                    <Input
+                      value={adminNotes[kyc.id] || ""}
+                      onChange={(e) => setAdminNotes((prev) => ({ ...prev, [kyc.id]: e.target.value }))}
+                      placeholder="Add a note for the user..."
+                      className="bg-[#0a1628] border-white/10 h-9 text-sm"
+                      data-testid="input-admin-kyc-note"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={() => handleReview(kyc.id, "verified")}
+                      disabled={processing === kyc.id}
+                      className="flex-1 bg-green-500 hover:bg-green-600 text-black font-bold h-9 text-sm"
+                      data-testid="button-approve-kyc"
+                    >
+                      {processing === kyc.id ? <Loader2 className="w-4 h-4 animate-spin" /> : (
+                        <><CheckCircle2 className="w-4 h-4 mr-1" /> Approve</>
+                      )}
+                    </Button>
+                    <Button
+                      onClick={() => handleReview(kyc.id, "rejected")}
+                      disabled={processing === kyc.id}
+                      className="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold h-9 text-sm"
+                      data-testid="button-reject-kyc"
+                    >
+                      {processing === kyc.id ? <Loader2 className="w-4 h-4 animate-spin" /> : (
+                        <><XCircle className="w-4 h-4 mr-1" /> Reject</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {reviewed.length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-[#8899aa]">Reviewed ({reviewed.length})</h3>
+          {reviewed.map((kyc) => (
+            <div key={kyc.id} className="bg-[#111d32] border border-white/10 rounded-xl p-4" data-testid={`kyc-reviewed-${kyc.id}`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  {kyc.status === "verified" ? (
+                    <CheckCircle2 className="w-5 h-5 text-green-400" />
+                  ) : (
+                    <XCircle className="w-5 h-5 text-red-400" />
+                  )}
+                  <div>
+                    <p className="text-sm font-medium">{kyc.username}</p>
+                    <p className="text-xs text-[#8899aa]">{kyc.email}</p>
+                  </div>
+                </div>
+                <Badge className={kyc.status === "verified"
+                  ? "bg-green-400/10 text-green-400 border-green-400/20"
+                  : "bg-red-400/10 text-red-400 border-red-400/20"
+                }>
+                  {kyc.status === "verified" ? "Verified" : "Rejected"}
+                </Badge>
+              </div>
+              {kyc.adminNote && (
+                <p className="text-xs text-[#8899aa] mt-2 pl-8">Note: {kyc.adminNote}</p>
+              )}
+              {kyc.reviewedAt && (
+                <p className="text-[10px] text-[#556677] mt-1 pl-8">Reviewed: {new Date(kyc.reviewedAt).toLocaleString()}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(!kycRequests || kycRequests.length === 0) && (
+        <div className="text-center py-12">
+          <FileText className="w-12 h-12 text-[#334455] mx-auto mb-3" />
+          <p className="text-[#8899aa]">No KYC requests yet</p>
         </div>
       )}
     </div>

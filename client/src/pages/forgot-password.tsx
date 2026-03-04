@@ -84,7 +84,7 @@ export default function ForgotPasswordPage() {
           </button>
         </Link>
         <span className="font-bold text-base tracking-tight">
-          KRYPT<span className="text-cyan-400">X</span>
+          Sushi <span className="text-cyan-400">Pro</span>
         </span>
       </div>
 
