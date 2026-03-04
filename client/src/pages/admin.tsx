@@ -245,7 +245,7 @@ export default function AdminPage() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#0d1a2d] border-r border-white/5 transform transition-transform duration-200 md:relative md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#0d1a2d] border-r border-white/5 transform transition-transform duration-200 md:relative md:translate-x-0 flex flex-col ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -268,7 +268,7 @@ export default function AdminPage() {
           </button>
         </div>
 
-        <nav className="p-2 space-y-0.5">
+        <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
@@ -303,7 +303,7 @@ export default function AdminPage() {
           ))}
         </nav>
 
-        <div className="absolute bottom-0 left-0 right-0 p-2 border-t border-white/5">
+        <div className="shrink-0 p-2 border-t border-white/5">
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-red-400"
