@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS transfer_logs (
 );
 
 -- 7. Trades table
+-- Trade durations: 30s, 60s, 90s, 120s, 180s, 240s, 360s, 480s
+-- Profit percentages: 20%, 25%, 30%, 35%, 40%, 45%, 50%, 55%
+-- Default outcome is LOSS unless admin explicitly sets admin_decision to 'win'
+-- Timer is exact: server sets expires_at = NOW() + duration seconds
+-- Auto-expire runs every 1 second to resolve expired trades immediately
 CREATE TABLE IF NOT EXISTS trades (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL,
@@ -87,7 +92,23 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   value TEXT NOT NULL
 );
 
--- 9. Seed admin user (password: admin123)
+-- 9. KYC requests table
+CREATE TABLE IF NOT EXISTS kyc_requests (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL,
+  full_name TEXT NOT NULL,
+  cnic TEXT NOT NULL,
+  date_of_birth TEXT NOT NULL,
+  address TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  admin_note TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  reviewed_at TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 10. Seed admin user (password: admin123)
 INSERT INTO users (username, email, password, role, balance)
 VALUES (
   'admin',
@@ -98,7 +119,7 @@ VALUES (
 )
 ON CONFLICT (username) DO NOTHING;
 
--- 10. Seed wallet addresses
+-- 11. Seed wallet addresses
 INSERT INTO wallets (coin_name, wallet_address, networks) VALUES
   ('BTC', 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', ARRAY['Bitcoin Network']),
   ('ETH', '0x742d35Cc6634C0532925a3b844Bc9e7595f2bD18', ARRAY['ERC-20']),
@@ -107,7 +128,7 @@ INSERT INTO wallets (coin_name, wallet_address, networks) VALUES
   ('DOGE', 'D7Y55g3e8sFq7LPvGfn8dWq5G5bJFQ2vRe', ARRAY['Dogecoin Network'])
 ON CONFLICT (coin_name) DO NOTHING;
 
--- 11. Seed default platform settings
+-- 12. Seed default platform settings
 INSERT INTO platform_settings (key, value) VALUES
   ('min_bet_amount', '1')
 ON CONFLICT (key) DO NOTHING;

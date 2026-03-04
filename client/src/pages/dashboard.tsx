@@ -877,34 +877,61 @@ function TradeTab({ user, token }: { user: any; token: string }) {
   useEffect(() => {
     if (step !== "waiting" || !activeTrade) return;
 
-    const interval = setInterval(async () => {
-      const expiresAt = new Date(activeTrade.expiresAt).getTime();
-      const now = Date.now();
-      const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+    const expiresAt = new Date(activeTrade.expiresAt).getTime();
+    const initialRemaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+    setCountdown(initialRemaining);
+
+    let resolved = false;
+
+    const fetchResult = async () => {
+      if (resolved) return;
+      resolved = true;
+      try {
+        const res = await fetch("/api/trades/active", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (data && (data.status === "win" || data.status === "loss")) {
+          setResultTrade(data);
+          setStep("result");
+          setActiveTrade(null);
+          const meRes = await fetch("/api/auth/me", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const meData = await meRes.json();
+          if (meData && meData.id) updateUser(meData);
+        } else {
+          resolved = false;
+        }
+      } catch {
+        resolved = false;
+      }
+    };
+
+    if (initialRemaining <= 0) {
+      fetchResult();
+    }
+
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
       setCountdown(remaining);
 
       if (remaining <= 0) {
         clearInterval(interval);
-        try {
-          const res = await fetch("/api/trades/active", {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const data = await res.json();
-          if (data && (data.status === "win" || data.status === "loss")) {
-            setResultTrade(data);
-            setStep("result");
-            setActiveTrade(null);
-            const meRes = await fetch("/api/auth/me", {
-              headers: { Authorization: `Bearer ${token}` },
-            });
-            const meData = await meRes.json();
-            if (meData && meData.id) updateUser(meData);
-          }
-        } catch {}
       }
-    }, 1000);
+    }, 100);
 
-    return () => clearInterval(interval);
+    const pollInterval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      if (remaining <= 0) {
+        fetchResult();
+      }
+    }, 500);
+
+    return () => {
+      clearInterval(interval);
+      clearInterval(pollInterval);
+    };
   }, [step, activeTrade, token, updateUser]);
 
   const submitTrade = async () => {
@@ -933,7 +960,9 @@ function TradeTab({ user, token }: { user: any; token: string }) {
         return;
       }
       setActiveTrade(data);
-      setCountdown(duration);
+      const serverExpiry = new Date(data.expiresAt).getTime();
+      const remaining = Math.max(0, Math.ceil((serverExpiry - Date.now()) / 1000));
+      setCountdown(remaining);
       setStep("waiting");
     } catch {
       toast({ title: "Error", description: "Failed to place trade", variant: "destructive" });

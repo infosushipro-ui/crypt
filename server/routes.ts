@@ -691,7 +691,7 @@ export async function registerRoutes(
         }
       }
     } catch {}
-  }, 5000);
+  }, 1000);
 
   return httpServer;
 }
