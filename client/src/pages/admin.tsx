@@ -191,6 +191,24 @@ export default function AdminPage() {
   const pendingTradeCount = pendingTrades?.length || 0;
   const unseenTradeCount = Math.max(0, pendingTradeCount - tradesSeenCount);
 
+  const { data: kycRequests } = useQuery<any[]>({
+    queryKey: ["/api/admin/kyc"],
+    queryFn: async () => {
+      if (!token) return [];
+      const res = await fetch("/api/admin/kyc", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!user && user.role === "admin",
+    refetchInterval: 5000,
+  });
+
+  const [kycSeenCount, setKycSeenCount] = useState(0);
+  const pendingKycCount = kycRequests?.filter((k: any) => k.status === "pending").length || 0;
+  const unseenKycCount = Math.max(0, pendingKycCount - kycSeenCount);
+
   useEffect(() => {
     if (user && user.role !== "admin") setLocation("/dashboard");
   }, [user, setLocation]);
@@ -211,6 +229,9 @@ export default function AdminPage() {
     setSidebarOpen(false);
     if (tab === "trades") {
       setTradesSeenCount(pendingTradeCount);
+    }
+    if (tab === "kyc") {
+      setKycSeenCount(pendingKycCount);
     }
   };
 
@@ -271,6 +292,11 @@ export default function AdminPage() {
               {item.id === "trades" && unseenTradeCount > 0 && (
                 <span className="min-w-[20px] h-5 flex items-center justify-center rounded-full bg-amber-500 text-white text-[10px] font-bold px-1.5" data-testid="badge-trades-count">
                   {unseenTradeCount}
+                </span>
+              )}
+              {item.id === "kyc" && unseenKycCount > 0 && (
+                <span className="min-w-[20px] h-5 flex items-center justify-center rounded-full bg-cyan-500 text-white text-[10px] font-bold px-1.5" data-testid="badge-kyc-count">
+                  {unseenKycCount}
                 </span>
               )}
             </button>
