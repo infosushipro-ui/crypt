@@ -602,6 +602,24 @@ export async function registerRoutes(
     BTC: 0.0005, ETH: 0.005, USDT: 1, USDC: 1, DOGE: 2,
   };
 
+  let priceCache: { data: Record<string, { usd: number }>; ts: number } = { data: {}, ts: 0 };
+  const PRICE_CACHE_TTL = 15000;
+
+  async function fetchAllPrices(): Promise<Record<string, { usd: number }>> {
+    if (Date.now() - priceCache.ts < PRICE_CACHE_TTL && Object.keys(priceCache.data).length > 0) {
+      return priceCache.data;
+    }
+    const ids = Object.values(COINGECKO_IDS).join(",");
+    const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd`);
+    if (!response.ok) {
+      if (Object.keys(priceCache.data).length > 0) return priceCache.data;
+      throw new Error("Unable to fetch exchange rates");
+    }
+    const data = await response.json() as Record<string, { usd: number }>;
+    priceCache = { data, ts: Date.now() };
+    return data;
+  }
+
   app.get("/api/exchange-rate", authenticateToken, requireApproved, async (req, res) => {
     try {
       const from = (req.query.from as string || "").toUpperCase();
@@ -609,9 +627,7 @@ export async function registerRoutes(
       if (!COINGECKO_IDS[from] || !COINGECKO_IDS[to]) {
         return res.status(400).json({ message: "Invalid coin" });
       }
-      const geckoIds = `${COINGECKO_IDS[from]},${COINGECKO_IDS[to]}`;
-      const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${geckoIds}&vs_currencies=usd`);
-      const data = await response.json() as Record<string, { usd: number }>;
+      const data = await fetchAllPrices();
       const fromUsd = data[COINGECKO_IDS[from]]?.usd || 0;
       const toUsd = data[COINGECKO_IDS[to]]?.usd || 0;
       if (!fromUsd || !toUsd) {
@@ -651,11 +667,13 @@ export async function registerRoutes(
         return res.status(400).json({ message: `Insufficient ${fromCoin} balance. Need ${totalDeduction} (${sendAmount} + ${fee} fee) but have ${fromBal}` });
       }
 
-      const geckoIds = `${COINGECKO_IDS[fromCoin]},${COINGECKO_IDS[toCoin]}`;
-      const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${geckoIds}&vs_currencies=usd`);
-      const data = await response.json() as Record<string, { usd: number }>;
+      const data = await fetchAllPrices();
       const fromUsd = data[COINGECKO_IDS[fromCoin]]?.usd;
       const toUsd = data[COINGECKO_IDS[toCoin]]?.usd;
+
+      if (fromUsd && sendAmount * fromUsd < 10) {
+        return res.status(400).json({ message: `Minimum swap amount is $10 USDT equivalent. Current value: $${(sendAmount * fromUsd).toFixed(2)}` });
+      }
       if (!fromUsd || !toUsd) {
         return res.status(500).json({ message: "Unable to fetch exchange rates" });
       }

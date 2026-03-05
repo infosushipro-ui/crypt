@@ -1487,7 +1487,7 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
   const [swapFrom, setSwapFrom] = useState("USDT");
   const [swapTo, setSwapTo] = useState("BTC");
   const [swapAmount, setSwapAmount] = useState("");
-  const [swapRate, setSwapRate] = useState<{ rate: number; fee: number } | null>(null);
+  const [swapRate, setSwapRate] = useState<{ rate: number; fee: number; fromUsd: number; toUsd: number } | null>(null);
   const [swapLoading, setSwapLoading] = useState(false);
   const [rateLoading, setRateLoading] = useState(false);
 
@@ -1504,13 +1504,15 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      if (res.ok) setSwapRate({ rate: data.rate, fee: data.fee });
+      if (res.ok) setSwapRate({ rate: data.rate, fee: data.fee, fromUsd: data.fromUsd, toUsd: data.toUsd });
     } catch {} finally { setRateLoading(false); }
   };
 
   useEffect(() => {
     if (subTab === "swap" && swapFrom !== swapTo) {
       fetchRate(swapFrom, swapTo);
+      const interval = setInterval(() => fetchRate(swapFrom, swapTo), 10000);
+      return () => clearInterval(interval);
     }
   }, [subTab, swapFrom, swapTo]);
 
@@ -1531,8 +1533,22 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
     }, 3000);
   };
 
+  const getSwapUsdValue = () => {
+    const val = parseFloat(swapAmount) || 0;
+    if (!swapRate || val <= 0) return 0;
+    return val * swapRate.fromUsd;
+  };
+
+  const MIN_SWAP_USD = 10;
+
   const handleSwapSubmit = async () => {
-    if (!swapAmount || swapFrom === swapTo) return;
+    if (!swapAmount || swapFrom === swapTo || !swapRate) return;
+    const val = parseFloat(swapAmount);
+    const usdVal = val * swapRate.fromUsd;
+    if (usdVal < MIN_SWAP_USD) {
+      toast({ title: "Minimum Not Met", description: `Minimum swap is $${MIN_SWAP_USD} USDT equivalent. Current value: $${usdVal.toFixed(2)}`, variant: "destructive" });
+      return;
+    }
     setSwapLoading(true);
     try {
       const res = await fetch("/api/transfers", {
@@ -1797,6 +1813,22 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
     const fromBalance = getCoinBalance(swapFrom);
     const swapVal = parseFloat(swapAmount) || 0;
     const receiveAmount = swapRate && swapVal > 0 ? (swapVal * swapRate.rate).toFixed(8) : "0.00000000";
+    const swapUsdValue = getSwapUsdValue();
+    const belowMin = swapVal > 0 && swapUsdValue < MIN_SWAP_USD;
+    const feeUsd = swapRate ? swapRate.fee * swapRate.fromUsd : 0;
+    const totalDeduction = swapVal + (swapRate?.fee || 0);
+    const exceedsBalance = totalDeduction > fromBalance;
+    const fromMeta = COIN_META[swapFrom];
+    const toMeta = COIN_META[swapTo];
+    const FromIcon = fromMeta?.icon;
+    const ToIcon = toMeta?.icon;
+
+    const handleMaxClick = () => {
+      if (!swapRate) return;
+      const maxAmount = Math.max(0, fromBalance - swapRate.fee);
+      if (maxAmount <= 0) return;
+      setSwapAmount(maxAmount.toFixed(8).replace(/0+$/, "").replace(/\.$/, ""));
+    };
 
     return (
       <div className="py-6 space-y-5">
@@ -1804,14 +1836,20 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
           <button onClick={() => { setSubTab("menu"); setSwapAmount(""); }} className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa]" data-testid="button-swap-back">
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
+          <div className="flex-1">
             <h2 className="text-lg font-bold">Swap Coins</h2>
-            <p className="text-xs text-[#8899aa]">Convert between crypto currencies</p>
+            <p className="text-xs text-[#8899aa]">Real-time conversion • Min $10 USDT</p>
           </div>
+          {rateLoading && <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />}
         </div>
 
-        <div className="space-y-2">
-          <Label className="text-xs text-[#8899aa]">From</Label>
+        <div className="rounded-xl bg-[#111d32] border border-white/5 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs text-[#8899aa] font-semibold">From</Label>
+            <span className="text-[10px] text-[#556677]">
+              Balance: <span className="text-[#8899aa] font-medium">{fromBalance.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 })} {swapFrom}</span>
+            </span>
+          </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {WITHDRAW_COINS.map((coin) => {
               const meta = COIN_META[coin];
@@ -1819,9 +1857,9 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
               return (
                 <button
                   key={coin}
-                  onClick={() => { setSwapFrom(coin); if (coin === swapTo) setSwapTo(WITHDRAW_COINS.find(c => c !== coin) || "BTC"); }}
+                  onClick={() => { setSwapFrom(coin); setSwapAmount(""); if (coin === swapTo) setSwapTo(WITHDRAW_COINS.find(c => c !== coin) || "BTC"); }}
                   className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
-                    swapFrom === coin ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400" : "bg-[#111d32] border-white/5 text-[#8899aa]"
+                    swapFrom === coin ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400" : "bg-[#0a1628] border-white/5 text-[#8899aa]"
                   }`}
                   data-testid={`button-swap-from-${coin}`}
                 >
@@ -1831,11 +1869,48 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
               );
             })}
           </div>
-          <p className="text-[10px] text-[#556677]">Balance: {fromBalance} {swapFrom}</p>
+          <div className="relative">
+            <Input
+              type="number"
+              value={swapAmount}
+              onChange={(e) => setSwapAmount(e.target.value)}
+              placeholder={`Enter amount in ${swapFrom}`}
+              className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677] pr-16"
+              data-testid="input-swap-amount"
+            />
+            <button
+              onClick={handleMaxClick}
+              className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20"
+              data-testid="button-swap-max"
+            >
+              MAX
+            </button>
+          </div>
+          {swapVal > 0 && swapRate && (
+            <p className="text-[10px] text-[#556677]">
+              ≈ ${swapUsdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
+            </p>
+          )}
+          {belowMin && (
+            <p className="text-[10px] text-amber-400 font-medium" data-testid="text-swap-min-warning">
+              Minimum swap amount is $10 USDT equivalent (currently ${swapUsdValue.toFixed(2)})
+            </p>
+          )}
+          {exceedsBalance && swapVal > 0 && (
+            <p className="text-[10px] text-red-400 font-medium" data-testid="text-swap-exceeds">
+              Insufficient balance. Need {totalDeduction.toFixed(8)} {swapFrom} (amount + fee) but have {fromBalance.toFixed(8)}
+            </p>
+          )}
         </div>
 
-        <div className="space-y-2">
-          <Label className="text-xs text-[#8899aa]">To</Label>
+        <div className="flex justify-center -my-2">
+          <div className="w-8 h-8 rounded-full bg-[#111d32] border border-white/10 flex items-center justify-center">
+            <ArrowLeftRight className="w-4 h-4 text-cyan-400" />
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#111d32] border border-white/5 p-4 space-y-3">
+          <Label className="text-xs text-[#8899aa] font-semibold">To</Label>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {WITHDRAW_COINS.filter(c => c !== swapFrom).map((coin) => {
               const meta = COIN_META[coin];
@@ -1845,7 +1920,7 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
                   key={coin}
                   onClick={() => setSwapTo(coin)}
                   className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
-                    swapTo === coin ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : "bg-[#111d32] border-white/5 text-[#8899aa]"
+                    swapTo === coin ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : "bg-[#0a1628] border-white/5 text-[#8899aa]"
                   }`}
                   data-testid={`button-swap-to-${coin}`}
                 >
@@ -1855,41 +1930,42 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
               );
             })}
           </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label className="text-xs text-[#8899aa]">Amount ({swapFrom})</Label>
-          <Input
-            type="number"
-            value={swapAmount}
-            onChange={(e) => setSwapAmount(e.target.value)}
-            placeholder="0.00"
-            className="bg-[#111d32] border-white/10 text-white placeholder:text-[#556677]"
-            data-testid="input-swap-amount"
-          />
-          {swapVal > fromBalance && <p className="text-[10px] text-red-400 font-medium">Exceeds balance</p>}
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-[#0a1628] border border-white/5">
+            {ToIcon && <ToIcon className="w-5 h-5 shrink-0" style={{ color: toMeta?.color }} />}
+            <div className="flex-1">
+              <p className="text-lg font-bold text-white tabular-nums" data-testid="text-swap-receive">{receiveAmount}</p>
+              <p className="text-[10px] text-[#556677]">{swapTo}</p>
+            </div>
+            {swapRate && swapVal > 0 && (
+              <p className="text-[10px] text-[#8899aa] tabular-nums">
+                ≈ ${(parseFloat(receiveAmount) * swapRate.toUsd).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            )}
+          </div>
         </div>
 
         {swapRate && (
           <div className="rounded-xl p-3 bg-[#111d32] border border-white/5 space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] text-[#8899aa]">Rate</span>
-              <span className="text-xs font-bold text-white">1 {swapFrom} = {swapRate.rate.toFixed(8)} {swapTo}</span>
+              <span className="text-[10px] text-[#8899aa]">Exchange Rate</span>
+              <span className="text-xs font-bold text-white tabular-nums">1 {swapFrom} = {swapRate.rate < 1 ? swapRate.rate.toFixed(8) : swapRate.rate.toFixed(4)} {swapTo}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] text-[#8899aa]">Network Fee</span>
-              <span className="text-xs font-bold text-amber-400">{swapRate.fee} {swapFrom}</span>
+              <span className="text-[10px] text-[#8899aa]">{swapFrom} Price</span>
+              <span className="text-[10px] text-[#8899aa] tabular-nums">${swapRate.fromUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-[#8899aa]">{swapTo} Price</span>
+              <span className="text-[10px] text-[#8899aa] tabular-nums">${swapRate.toUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
             <div className="flex items-center justify-between border-t border-white/5 pt-1.5">
-              <span className="text-[10px] text-[#8899aa]">You Receive</span>
-              <span className="text-xs font-bold text-emerald-400">{receiveAmount} {swapTo}</span>
+              <span className="text-[10px] text-[#8899aa]">Network Fee</span>
+              <span className="text-xs font-bold text-amber-400 tabular-nums">{swapRate.fee} {swapFrom} <span className="text-[#556677] font-normal">(≈ ${feeUsd.toFixed(2)})</span></span>
             </div>
-          </div>
-        )}
-
-        {rateLoading && (
-          <div className="flex items-center gap-2 text-xs text-[#8899aa]">
-            <Loader2 className="w-3 h-3 animate-spin" /> Fetching rate...
+            <div className="flex items-center justify-between border-t border-white/5 pt-1.5">
+              <span className="text-[10px] text-emerald-400 font-semibold">You Receive</span>
+              <span className="text-xs font-bold text-emerald-400 tabular-nums">{receiveAmount} {swapTo}</span>
+            </div>
           </div>
         )}
 
@@ -1903,13 +1979,15 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
           </button>
           <button
             onClick={handleSwapSubmit}
-            disabled={!swapAmount || swapVal <= 0 || swapVal > fromBalance || swapFrom === swapTo || swapLoading || !swapRate}
+            disabled={!swapAmount || swapVal <= 0 || exceedsBalance || belowMin || swapFrom === swapTo || swapLoading || !swapRate}
             className="flex-1 py-3 rounded-xl bg-cyan-500 text-sm font-bold text-white disabled:opacity-40"
             data-testid="button-swap-submit"
           >
-            {swapLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : "Swap"}
+            {swapLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : `Swap ${swapFrom} → ${swapTo}`}
           </button>
         </div>
+
+        <p className="text-[9px] text-center text-[#556677]">Rates refresh automatically every 10s • Powered by CoinGecko</p>
       </div>
     );
   }
