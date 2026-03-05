@@ -36,6 +36,14 @@ import {
   ShieldCheck,
   UserCheck,
   Trash2,
+  BarChart3,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  ArrowUpDown,
+  Filter,
+  Calendar,
 } from "lucide-react";
 import { SiBitcoin, SiEthereum, SiDogecoin, SiTether } from "react-icons/si";
 import { CircleDollarSign } from "lucide-react";
@@ -49,12 +57,13 @@ const COIN_ICONS: Record<string, { icon: any; color: string }> = {
   DOGE: { icon: SiDogecoin, color: "#C2A633" },
 };
 
-type AdminTab = "dashboard" | "users" | "approvals" | "username" | "password" | "wallets" | "logs" | "messages" | "trades" | "settings" | "kyc";
+type AdminTab = "dashboard" | "users" | "approvals" | "userHistory" | "username" | "password" | "wallets" | "logs" | "messages" | "trades" | "settings" | "kyc";
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "approvals", label: "User Approvals", icon: UserCheck },
   { id: "users", label: "Manage Users", icon: Users },
+  { id: "userHistory", label: "User History", icon: History },
   { id: "kyc", label: "KYC Requests", icon: FileText },
   { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "trades", label: "Manage Trades", icon: ArrowLeftRight },
@@ -364,6 +373,7 @@ export default function AdminPage() {
           {activeTab === "dashboard" && <DashboardTab user={user} />}
           {activeTab === "approvals" && <ApprovalsTab token={token!} />}
           {activeTab === "users" && <UsersTab token={token!} />}
+          {activeTab === "userHistory" && <UserHistoryTab token={token!} />}
           {activeTab === "messages" && <MessagesTab token={token!} user={user} />}
           {activeTab === "username" && <UsernameTab token={token!} updateUser={updateUser} user={user} />}
           {activeTab === "password" && <PasswordTab token={token!} />}
@@ -541,6 +551,434 @@ function ApprovalsTab({ token }: { token: string }) {
             </div>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+interface HistoryUser {
+  id: number;
+  username: string;
+  email: string;
+  balance: string;
+  balances: UserBalance[];
+  createdAt: string | null;
+  totalTrades: number;
+  totalWins: number;
+  totalLosses: number;
+  totalProfit: string;
+  totalLoss: string;
+}
+
+interface TradeHistoryData {
+  user: { id: number; username: string; email: string };
+  trades: Trade[];
+  stats: { totalTrades: number; totalWins: number; totalLosses: number; totalProfit: string; totalLoss: string };
+}
+
+function UserHistoryTab({ token }: { token: string }) {
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
+  const [userPage, setUserPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState("");
+  const usersPerPage = 10;
+
+  const { data: users, isLoading, isError } = useQuery<HistoryUser[]>({
+    queryKey: ["/api/admin/user-history"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/user-history", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to fetch user history");
+      return res.json();
+    },
+    refetchInterval: 15000,
+  });
+
+  if (selectedUserId) {
+    return (
+      <UserTradeHistory
+        token={token}
+        userId={selectedUserId}
+        onBack={() => setSelectedUserId(null)}
+      />
+    );
+  }
+
+  const filteredUsers = (users || []).filter(
+    (u) =>
+      u.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(u.id).includes(searchTerm)
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / usersPerPage));
+  const clampedPage = Math.min(userPage, totalPages);
+  if (clampedPage !== userPage) setUserPage(clampedPage);
+  const paginatedUsers = filteredUsers.slice((clampedPage - 1) * usersPerPage, clampedPage * usersPerPage);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-bold mb-1">User History</h2>
+        <p className="text-sm text-[#8899aa]">View all users with their trade statistics. Click View History for detailed trade data.</p>
+      </div>
+
+      <div className="relative">
+        <input
+          type="text"
+          placeholder="Search by username, email, or ID..."
+          value={searchTerm}
+          onChange={(e) => { setSearchTerm(e.target.value); setUserPage(1); }}
+          className="w-full bg-[#111d32] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-[#556677] focus:outline-none focus:border-cyan-500/30"
+          data-testid="input-user-history-search"
+        />
+      </div>
+
+      {isError ? (
+        <div className="bg-red-500/5 border border-red-500/10 rounded-xl p-6 text-center">
+          <XCircle className="w-8 h-8 mx-auto text-red-400 mb-2" />
+          <p className="text-sm text-red-400 font-medium">Failed to load user history</p>
+          <p className="text-xs text-[#8899aa] mt-1">Please try refreshing the page.</p>
+        </div>
+      ) : isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-16 w-full rounded-xl bg-white/5" />
+          ))}
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <div className="bg-[#111d32] border border-white/5 rounded-xl p-8 text-center">
+          <Users className="w-10 h-10 mx-auto text-[#556677] mb-3" />
+          <p className="text-sm text-[#8899aa]">No users found.</p>
+        </div>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm" data-testid="table-user-history">
+              <thead>
+                <tr className="border-b border-white/5 text-[#8899aa] text-xs">
+                  <th className="text-left py-3 px-2 font-medium">ID</th>
+                  <th className="text-left py-3 px-2 font-medium">User</th>
+                  <th className="text-right py-3 px-2 font-medium">Trades</th>
+                  <th className="text-right py-3 px-2 font-medium">W/L</th>
+                  <th className="text-right py-3 px-2 font-medium hidden sm:table-cell">Joined</th>
+                  <th className="text-right py-3 px-2 font-medium">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedUsers.map((u) => {
+                  const winRate = u.totalTrades > 0 ? ((u.totalWins / u.totalTrades) * 100).toFixed(0) : "0";
+                  return (
+                    <tr key={u.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors" data-testid={`row-user-history-${u.id}`}>
+                      <td className="py-3 px-2 text-[#8899aa] tabular-nums">{String(u.id).padStart(5, "0")}</td>
+                      <td className="py-3 px-2">
+                        <div>
+                          <p className="font-medium text-xs">{u.username}</p>
+                          <p className="text-[10px] text-[#556677]">{u.email}</p>
+                        </div>
+                      </td>
+                      <td className="py-3 px-2 text-right tabular-nums">{u.totalTrades}</td>
+                      <td className="py-3 px-2 text-right">
+                        <span className="text-emerald-400 tabular-nums">{u.totalWins}</span>
+                        <span className="text-[#556677] mx-0.5">/</span>
+                        <span className="text-red-400 tabular-nums">{u.totalLosses}</span>
+                        <span className="text-[10px] text-[#556677] ml-1">({winRate}%)</span>
+                      </td>
+                      <td className="py-3 px-2 text-right text-[#8899aa] text-xs hidden sm:table-cell">
+                        {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : "-"}
+                      </td>
+                      <td className="py-3 px-2 text-right">
+                        <button
+                          onClick={() => setSelectedUserId(u.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-[11px] font-medium hover:bg-cyan-500/20 transition-colors"
+                          data-testid={`button-view-history-${u.id}`}
+                        >
+                          <Eye className="w-3 h-3" />
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-2">
+              <p className="text-xs text-[#8899aa]">
+                Showing {(userPage - 1) * usersPerPage + 1}-{Math.min(userPage * usersPerPage, filteredUsers.length)} of {filteredUsers.length}
+              </p>
+              <div className="flex items-center gap-1">
+                <button onClick={() => setUserPage(1)} disabled={userPage === 1} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5" data-testid="button-page-first"><ChevronsLeft className="w-3.5 h-3.5" /></button>
+                <button onClick={() => setUserPage(p => Math.max(1, p - 1))} disabled={userPage === 1} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5" data-testid="button-page-prev"><ChevronLeft className="w-3.5 h-3.5" /></button>
+                <span className="text-xs text-[#8899aa] px-2 tabular-nums">{userPage}/{totalPages}</span>
+                <button onClick={() => setUserPage(p => Math.min(totalPages, p + 1))} disabled={userPage === totalPages} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5" data-testid="button-page-next"><ChevronRight className="w-3.5 h-3.5" /></button>
+                <button onClick={() => setUserPage(totalPages)} disabled={userPage === totalPages} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5" data-testid="button-page-last"><ChevronsRight className="w-3.5 h-3.5" /></button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function UserTradeHistory({ token, userId, onBack }: { token: string; userId: number; onBack: () => void }) {
+  const [tradePage, setTradePage] = useState(1);
+  const [filterResult, setFilterResult] = useState<"all" | "win" | "loss">("all");
+  const [filterCoin, setFilterCoin] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<"date" | "amount" | "profit">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const tradesPerPage = 15;
+
+  const { data, isLoading, isError } = useQuery<TradeHistoryData>({
+    queryKey: ["/api/admin/user-history", userId, "trades"],
+    queryFn: async () => {
+      const res = await fetch(`/api/admin/user-history/${userId}/trades`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to fetch trade history");
+      return res.json();
+    },
+  });
+
+  const allTrades = (data?.trades || []).filter(t => t.status === "win" || t.status === "loss");
+  const stats = data?.stats;
+  const user = data?.user;
+
+  let filtered = allTrades.filter((t) => {
+    if (filterResult !== "all" && t.status !== filterResult) return false;
+    if (filterCoin !== "all" && t.coinName !== filterCoin) return false;
+    if (dateFrom) {
+      const tradeDate = new Date(t.createdAt!).toISOString().split("T")[0];
+      if (tradeDate < dateFrom) return false;
+    }
+    if (dateTo) {
+      const tradeDate = new Date(t.createdAt!).toISOString().split("T")[0];
+      if (tradeDate > dateTo) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    let cmp = 0;
+    if (sortBy === "date") {
+      cmp = new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime();
+    } else if (sortBy === "amount") {
+      cmp = parseFloat(a.betAmount) - parseFloat(b.betAmount);
+    } else if (sortBy === "profit") {
+      cmp = parseFloat(a.resultAmount || "0") - parseFloat(b.resultAmount || "0");
+    }
+    return sortDir === "asc" ? cmp : -cmp;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / tradesPerPage));
+  const clampedTradePage = Math.min(tradePage, totalPages);
+  if (clampedTradePage !== tradePage) setTradePage(clampedTradePage);
+  const paginated = filtered.slice((clampedTradePage - 1) * tradesPerPage, clampedTradePage * tradesPerPage);
+  const winRate = stats && stats.totalTrades > 0 ? ((stats.totalWins / stats.totalTrades) * 100).toFixed(1) : "0";
+  const coins = [...new Set(allTrades.map(t => t.coinName))];
+
+  const toggleSort = (field: "date" | "amount" | "profit") => {
+    if (sortBy === field) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortBy(field);
+      setSortDir("desc");
+    }
+    setTradePage(1);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-3">
+        <button onClick={onBack} className="w-9 h-9 flex items-center justify-center rounded-lg text-[#8899aa] hover:bg-white/5" data-testid="button-back-history">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <h2 className="text-lg font-bold">{user?.username || "User"}'s Trade History</h2>
+          <p className="text-xs text-[#8899aa]">{user?.email}</p>
+        </div>
+      </div>
+
+      {isError ? (
+        <div className="bg-red-500/5 border border-red-500/10 rounded-xl p-6 text-center">
+          <XCircle className="w-8 h-8 mx-auto text-red-400 mb-2" />
+          <p className="text-sm text-red-400 font-medium">Failed to load trade history</p>
+          <p className="text-xs text-[#8899aa] mt-1">Please try again later.</p>
+        </div>
+      ) : isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-20 w-full rounded-xl bg-white/5" />
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-3 text-center">
+              <BarChart3 className="w-5 h-5 mx-auto text-cyan-400 mb-1" />
+              <p className="text-lg font-bold tabular-nums">{stats?.totalTrades || 0}</p>
+              <p className="text-[10px] text-[#8899aa]">Total Trades</p>
+            </div>
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-3 text-center">
+              <CheckCircle2 className="w-5 h-5 mx-auto text-emerald-400 mb-1" />
+              <p className="text-lg font-bold tabular-nums text-emerald-400">{stats?.totalWins || 0}</p>
+              <p className="text-[10px] text-[#8899aa]">Total Wins</p>
+            </div>
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-3 text-center">
+              <XCircle className="w-5 h-5 mx-auto text-red-400 mb-1" />
+              <p className="text-lg font-bold tabular-nums text-red-400">{stats?.totalLosses || 0}</p>
+              <p className="text-[10px] text-[#8899aa]">Total Losses</p>
+            </div>
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-3 text-center">
+              <TrendingUp className="w-5 h-5 mx-auto text-amber-400 mb-1" />
+              <p className="text-lg font-bold tabular-nums text-amber-400">{winRate}%</p>
+              <p className="text-[10px] text-[#8899aa]">Win Rate</p>
+            </div>
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-3 text-center">
+              <DollarSign className="w-5 h-5 mx-auto text-emerald-400 mb-1" />
+              <p className="text-sm font-bold tabular-nums text-emerald-400">{parseFloat(stats?.totalProfit || "0").toFixed(4)}</p>
+              <p className="text-[10px] text-[#8899aa]">Total Profit</p>
+            </div>
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-3 text-center">
+              <DollarSign className="w-5 h-5 mx-auto text-red-400 mb-1" />
+              <p className="text-sm font-bold tabular-nums text-red-400">{parseFloat(stats?.totalLoss || "0").toFixed(4)}</p>
+              <p className="text-[10px] text-[#8899aa]">Total Loss</p>
+            </div>
+          </div>
+
+          <div className="bg-[#111d32] border border-white/5 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-2 text-xs text-[#8899aa]">
+              <Filter className="w-3.5 h-3.5" />
+              <span>Filters</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <select
+                value={filterResult}
+                onChange={(e) => { setFilterResult(e.target.value as any); setTradePage(1); }}
+                className="bg-[#0a1628] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                data-testid="select-filter-result"
+              >
+                <option value="all">All Results</option>
+                <option value="win">Wins Only</option>
+                <option value="loss">Losses Only</option>
+              </select>
+              <select
+                value={filterCoin}
+                onChange={(e) => { setFilterCoin(e.target.value); setTradePage(1); }}
+                className="bg-[#0a1628] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                data-testid="select-filter-coin"
+              >
+                <option value="all">All Coins</option>
+                {coins.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <div className="relative">
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => { setDateFrom(e.target.value); setTradePage(1); }}
+                  className="w-full bg-[#0a1628] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                  placeholder="From"
+                  data-testid="input-date-from"
+                />
+              </div>
+              <div className="relative">
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => { setDateTo(e.target.value); setTradePage(1); }}
+                  className="w-full bg-[#0a1628] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white"
+                  placeholder="To"
+                  data-testid="input-date-to"
+                />
+              </div>
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="bg-[#111d32] border border-white/5 rounded-xl p-8 text-center">
+              <ArrowLeftRight className="w-10 h-10 mx-auto text-[#556677] mb-3" />
+              <p className="text-sm text-[#8899aa]">No trades found matching filters.</p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs" data-testid="table-trade-history">
+                  <thead>
+                    <tr className="border-b border-white/5 text-[#8899aa]">
+                      <th className="text-left py-2.5 px-2 font-medium">ID</th>
+                      <th className="text-left py-2.5 px-2 font-medium">Pair</th>
+                      <th className="text-left py-2.5 px-2 font-medium">Type</th>
+                      <th className="text-right py-2.5 px-2 font-medium cursor-pointer select-none" onClick={() => toggleSort("amount")} data-testid="sort-amount">
+                        <span className="inline-flex items-center gap-0.5">Amount <ArrowUpDown className="w-3 h-3" /></span>
+                      </th>
+                      <th className="text-right py-2.5 px-2 font-medium">Result</th>
+                      <th className="text-right py-2.5 px-2 font-medium cursor-pointer select-none" onClick={() => toggleSort("profit")} data-testid="sort-profit">
+                        <span className="inline-flex items-center gap-0.5">P/L <ArrowUpDown className="w-3 h-3" /></span>
+                      </th>
+                      <th className="text-right py-2.5 px-2 font-medium cursor-pointer select-none hidden sm:table-cell" onClick={() => toggleSort("date")} data-testid="sort-date">
+                        <span className="inline-flex items-center gap-0.5">Date <ArrowUpDown className="w-3 h-3" /></span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginated.map((t) => {
+                      const ra = parseFloat(t.resultAmount || "0");
+                      const isWin = t.status === "win";
+                      return (
+                        <tr key={t.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors" data-testid={`row-trade-${t.id}`}>
+                          <td className="py-2.5 px-2 text-[#8899aa] tabular-nums">{t.id}</td>
+                          <td className="py-2.5 px-2 font-medium">{t.coinName}/USDT</td>
+                          <td className="py-2.5 px-2">
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${t.tradeType === "buy" ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
+                              {t.tradeType === "buy" ? "Buy" : "Sell"}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-2 text-right tabular-nums">{parseFloat(t.betAmount).toFixed(4)}</td>
+                          <td className="py-2.5 px-2 text-right">
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${isWin ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
+                              {isWin ? "WIN" : "LOSS"}
+                            </span>
+                          </td>
+                          <td className={`py-2.5 px-2 text-right tabular-nums font-medium ${ra > 0 ? "text-emerald-400" : ra < 0 ? "text-red-400" : "text-[#8899aa]"}`}>
+                            {ra > 0 ? "+" : ""}{ra.toFixed(4)}
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-[#556677] hidden sm:table-cell">
+                            {t.createdAt ? (
+                              <div>
+                                <div>{new Date(t.createdAt).toLocaleDateString()}</div>
+                                <div className="text-[9px]">{new Date(t.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+                              </div>
+                            ) : "-"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between pt-2">
+                  <p className="text-xs text-[#8899aa]">
+                    Showing {(tradePage - 1) * tradesPerPage + 1}-{Math.min(tradePage * tradesPerPage, filtered.length)} of {filtered.length}
+                  </p>
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => setTradePage(1)} disabled={tradePage === 1} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5"><ChevronsLeft className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => setTradePage(p => Math.max(1, p - 1))} disabled={tradePage === 1} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5"><ChevronLeft className="w-3.5 h-3.5" /></button>
+                    <span className="text-xs text-[#8899aa] px-2 tabular-nums">{tradePage}/{totalPages}</span>
+                    <button onClick={() => setTradePage(p => Math.min(totalPages, p + 1))} disabled={tradePage === totalPages} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5"><ChevronRight className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => setTradePage(totalPages)} disabled={tradePage === totalPages} className="w-7 h-7 flex items-center justify-center rounded text-[#8899aa] disabled:opacity-30 hover:bg-white/5"><ChevronsRight className="w-3.5 h-3.5" /></button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </>
       )}
     </div>
   );

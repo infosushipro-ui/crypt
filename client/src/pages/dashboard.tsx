@@ -891,6 +891,161 @@ function TradeLiveChart({ coinName, animate = false }: { coinName: string; anima
   return <canvas ref={canvasRef} className="w-full h-40 rounded-lg" style={{ background: "#0a1628" }} data-testid="canvas-trade-chart" />;
 }
 
+function TradeResultChart({ isWin }: { isWin: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const seedRef = useRef(Math.floor(Math.random() * 100000));
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const candleCount = 30;
+    const pad = { top: 10, bottom: 20, left: 5, right: 5 };
+    const chartW = w - pad.left - pad.right;
+    const chartH = h - pad.top - pad.bottom;
+    const gap = chartW / candleCount;
+    const candleWidth = Math.max(3, gap * 0.55);
+
+    let seed = seedRef.current;
+    const seededRandom = () => {
+      seed = (seed * 16807 + 0) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    const basePrice = 100;
+    const candles: { o: number; h: number; l: number; c: number }[] = [];
+    let price = basePrice;
+
+    for (let i = 0; i < candleCount; i++) {
+      const progress = i / candleCount;
+      const trendBias = isWin ? 0.4 + progress * 0.6 : -(0.4 + progress * 0.6);
+      const noise = (seededRandom() - 0.5) * 0.5;
+      const move = trendBias + noise;
+
+      const open = price;
+      const close = open + move;
+      const wickUp = Math.abs(move) * (0.2 + seededRandom() * 0.3);
+      const wickDown = Math.abs(move) * (0.2 + seededRandom() * 0.3);
+      const high = Math.max(open, close) + wickUp;
+      const low = Math.min(open, close) - wickDown;
+
+      candles.push({ o: open, h: high, l: low, c: close });
+      price = close;
+    }
+
+    const allHighs = candles.map(c => c.h);
+    const allLows = candles.map(c => c.l);
+    const minVal = Math.min(...allLows);
+    const maxVal = Math.max(...allHighs);
+    const range = maxVal - minVal || 1;
+
+    const yPos = (val: number) => pad.top + chartH - ((val - minVal) / range) * chartH;
+
+    ctx.fillStyle = isWin ? "rgba(16,185,129,0.04)" : "rgba(239,68,68,0.04)";
+    ctx.fillRect(0, 0, w, h);
+
+    const gridLines = 5;
+    ctx.strokeStyle = "rgba(255,255,255,0.03)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= gridLines; i++) {
+      const y = pad.top + (chartH / gridLines) * i;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, y);
+      ctx.lineTo(w - pad.right, y);
+      ctx.stroke();
+    }
+
+    for (let i = 0; i < candleCount; i++) {
+      const x = pad.left + i * gap + gap / 2;
+      const { o, h, l, c } = candles[i];
+      const bullish = c >= o;
+
+      const mainColor = isWin ? "#10B981" : "#EF4444";
+      const dimColor = isWin
+        ? (bullish ? "#10B981" : "rgba(16,185,129,0.4)")
+        : (bullish ? "rgba(239,68,68,0.4)" : "#EF4444");
+
+      ctx.strokeStyle = dimColor;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, yPos(h));
+      ctx.lineTo(x, yPos(l));
+      ctx.stroke();
+
+      const bodyTop = yPos(Math.max(o, c));
+      const bodyBottom = yPos(Math.min(o, c));
+      const bodyH = Math.max(1, bodyBottom - bodyTop);
+
+      ctx.fillStyle = dimColor;
+      ctx.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyH);
+    }
+
+    const trendPts: { x: number; y: number }[] = [];
+    for (let i = 0; i < candleCount; i++) {
+      const x = pad.left + i * gap + gap / 2;
+      trendPts.push({ x, y: yPos(candles[i].c) });
+    }
+
+    const grad = ctx.createLinearGradient(0, pad.top, 0, h - pad.bottom);
+    if (isWin) {
+      grad.addColorStop(0, "rgba(16,185,129,0.15)");
+      grad.addColorStop(1, "rgba(16,185,129,0)");
+    } else {
+      grad.addColorStop(0, "rgba(239,68,68,0)");
+      grad.addColorStop(1, "rgba(239,68,68,0.15)");
+    }
+    ctx.beginPath();
+    ctx.moveTo(trendPts[0].x, h - pad.bottom);
+    for (const pt of trendPts) ctx.lineTo(pt.x, pt.y);
+    ctx.lineTo(trendPts[trendPts.length - 1].x, h - pad.bottom);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(trendPts[0].x, trendPts[0].y);
+    for (let i = 1; i < trendPts.length; i++) {
+      ctx.lineTo(trendPts[i].x, trendPts[i].y);
+    }
+    ctx.strokeStyle = isWin ? "rgba(16,185,129,0.6)" : "rgba(239,68,68,0.6)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#556677";
+    ctx.font = "10px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`$${maxVal.toFixed(2)}`, pad.left, pad.top + 10);
+    ctx.fillText(`$${minVal.toFixed(2)}`, pad.left, h - pad.bottom + 12);
+
+    ctx.textAlign = "right";
+    const change = ((price - basePrice) / basePrice * 100).toFixed(2);
+    ctx.fillStyle = isWin ? "#10B981" : "#EF4444";
+    ctx.font = "bold 11px sans-serif";
+    ctx.fillText(`${isWin ? "+" : ""}${change}%`, w - pad.right, pad.top + 10);
+  }, [isWin]);
+
+  return (
+    <div className="relative">
+      <canvas ref={canvasRef} className="w-full h-48 rounded-xl" style={{ background: "#0a1628" }} data-testid="canvas-result-chart" />
+      <div className="absolute top-2 left-2">
+        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${isWin ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
+          {isWin ? "▲ Bullish" : "▼ Bearish"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 type TradeStep = "choose" | "configure" | "waiting" | "result";
 
 function TradeTab({ user, token }: { user: any; token: string }) {
@@ -1268,7 +1423,7 @@ function TradeTab({ user, token }: { user: any; token: string }) {
 
     return (
       <div className="py-6 space-y-4">
-        <TradeLiveChart coinName={coin} />
+        <TradeResultChart isWin={isWin} />
 
         <div className="flex flex-col items-center justify-center py-4">
           <div className={`w-16 h-16 rounded-full flex items-center justify-center mb-3 ${isWin ? "bg-emerald-500/20" : "bg-red-500/20"}`}>

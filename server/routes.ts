@@ -352,6 +352,50 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/user-history", authenticateToken, requireAdmin, async (_req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      const usersWithStats = await Promise.all(
+        allUsers
+          .filter((u) => u.role !== "admin")
+          .map(async (u) => {
+            await storage.initUserBalances(u.id);
+            const balances = await storage.getUserBalances(u.id);
+            const stats = await storage.getTradeStatsForUser(u.id);
+            return {
+              id: u.id,
+              username: u.username,
+              email: u.email,
+              balance: u.balance,
+              balances,
+              createdAt: u.createdAt,
+              ...stats,
+            };
+          })
+      );
+      return res.json(usersWithStats);
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/user-history/:id/trades", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const userId = Number(req.params.id);
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      const userTrades = await storage.getTradesForUser(userId);
+      const stats = await storage.getTradeStatsForUser(userId);
+      return res.json({
+        user: { id: user.id, username: user.username, email: user.email },
+        trades: userTrades,
+        stats,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
   app.get("/api/admin/pending-users", authenticateToken, requireAdmin, async (_req, res) => {
     try {
       const pending = await storage.getPendingUsers();

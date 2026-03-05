@@ -59,6 +59,8 @@ export interface IStorage {
   getPendingUsers(): Promise<User[]>;
   approveUser(userId: number): Promise<void>;
   deleteUser(userId: number): Promise<void>;
+  getTradesForUser(userId: number): Promise<Trade[]>;
+  getTradeStatsForUser(userId: number): Promise<{ totalTrades: number; totalWins: number; totalLosses: number; totalProfit: string; totalLoss: string }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -397,6 +399,31 @@ export class DatabaseStorage implements IStorage {
     await db.delete(messages).where(or(eq(messages.senderId, userId), eq(messages.receiverId, userId)));
     await db.delete(kycRequests).where(eq(kycRequests.userId, userId));
     await db.delete(users).where(eq(users.id, userId));
+  }
+
+  async getTradesForUser(userId: number): Promise<Trade[]> {
+    return db.select().from(trades).where(eq(trades.userId, userId)).orderBy(desc(trades.createdAt));
+  }
+
+  async getTradeStatsForUser(userId: number): Promise<{ totalTrades: number; totalWins: number; totalLosses: number; totalProfit: string; totalLoss: string }> {
+    const allTrades = await db.select().from(trades).where(eq(trades.userId, userId));
+    const resolved = allTrades.filter(t => t.status === "win" || t.status === "loss");
+    const wins = resolved.filter(t => t.status === "win");
+    const losses = resolved.filter(t => t.status === "loss");
+    let totalProfit = 0;
+    let totalLoss = 0;
+    for (const t of resolved) {
+      const ra = parseFloat(t.resultAmount || "0");
+      if (ra > 0) totalProfit += ra;
+      else if (ra < 0) totalLoss += Math.abs(ra);
+    }
+    return {
+      totalTrades: resolved.length,
+      totalWins: wins.length,
+      totalLosses: losses.length,
+      totalProfit: totalProfit.toFixed(8),
+      totalLoss: totalLoss.toFixed(8),
+    };
   }
 }
 

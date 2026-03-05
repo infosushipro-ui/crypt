@@ -35,6 +35,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
   - Dashboard overview
   - User Approvals (view pending signups, approve or reject with notification badge)
   - Manage Users (view users, set per-coin balances with coin selector)
+  - User History (view all users with trade stats, click to see detailed trade history per user with stats cards, filtering by result/coin/date, sorting, pagination)
   - Messages (user conversations with unread notification badges)
   - Manage Trades (view pending trades with coin info, Win/Loss buttons)
   - Change username / Change password
@@ -47,7 +48,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
   - 8 duration options: 30s(20%), 60s(25%), 90s(30%), 120s(35%), 180s(40%), 240s(45%), 360s(50%), 480s(55%)
   - Per-coin balance deducted when placing trade; on win: bet returned + profitPercent% profit; on loss: only profitPercent% of bet is lost (remainder refunded)
   - Real-time CoinGecko OHLC candlestick chart on trade waiting screen (auto-refreshes every 30s)
-  - CoinGecko OHLC candlestick chart on trade result screen
+  - Demo candlestick result chart: green upward candles on win, red downward candles on loss (generated data with trend line overlay)
   - Admin decides win/loss for each trade with ability to set custom win/loss % per trade
   - Minimum bet amount configurable from admin Trade Settings panel
   - Auto-loss if admin doesn't decide before expiry
