@@ -34,7 +34,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Admin panel at /admin with sidebar navigation:
   - Dashboard overview
   - User Approvals (view pending signups, approve or reject with notification badge)
-  - Manage Users (view users, set per-coin balances with coin selector)
+  - Manage Users (view users, set per-coin balances with coin selector, delete user with cascade confirmation)
   - User History (view all users with trade stats, click to see detailed trade history per user with stats cards, filtering by result/coin/date, sorting, pagination)
   - Messages (user conversations with unread notification badges)
   - Manage Trades (view pending trades with coin info, Win/Loss buttons)

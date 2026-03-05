@@ -36,6 +36,7 @@ import {
   ShieldCheck,
   UserCheck,
   Trash2,
+  AlertTriangle,
   BarChart3,
   ChevronLeft,
   ChevronRight,
@@ -991,6 +992,7 @@ function UsersTab({ token }: { token: string }) {
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
   const [editCoin, setEditCoin] = useState<string>("USDT");
   const [editBalance, setEditBalance] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const { data: users, isLoading } = useQuery<{ id: number; username: string; email: string; balance: string; balances: UserBalance[]; createdAt: string | null }[]>({
     queryKey: ["/api/admin/users"],
@@ -1020,6 +1022,27 @@ function UsersTab({ token }: { token: string }) {
       setEditingUserId(null);
       setEditBalance("");
       toast({ title: "Success", description: "Balance updated" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (userId: number) => {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/user-history"] });
+      setConfirmDeleteId(null);
+      toast({ title: "Deleted", description: data.message });
     },
     onError: (err: Error) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -1063,18 +1086,27 @@ function UsersTab({ token }: { token: string }) {
                     </div>
                   </div>
                   {!isEditing && (
-                    <button
-                      onClick={() => {
-                        setEditingUserId(u.id);
-                        setEditCoin("USDT");
-                        const usdtBal = balances.find(b => b.coinName === "USDT");
-                        setEditBalance(usdtBal?.balance || "0");
-                      }}
-                      className="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-[#8899aa]"
-                      data-testid={`button-edit-balance-${u.id}`}
-                    >
-                      Edit
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => {
+                          setEditingUserId(u.id);
+                          setEditCoin("USDT");
+                          const usdtBal = balances.find(b => b.coinName === "USDT");
+                          setEditBalance(usdtBal?.balance || "0");
+                        }}
+                        className="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-[#8899aa]"
+                        data-testid={`button-edit-balance-${u.id}`}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteId(u.id)}
+                        className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-500/20 text-red-400/60 hover:bg-red-500/10 hover:text-red-400 transition-colors"
+                        data-testid={`button-delete-user-${u.id}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -1097,6 +1129,40 @@ function UsersTab({ token }: { token: string }) {
                     );
                   })}
                 </div>
+
+                {confirmDeleteId === u.id && (
+                  <div className="bg-red-500/5 border border-red-500/10 rounded-xl p-4 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-full bg-red-500/10 flex items-center justify-center shrink-0">
+                        <AlertTriangle className="w-4 h-4 text-red-400" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-red-400">Delete {u.username}?</p>
+                        <p className="text-xs text-[#8899aa] mt-1 leading-relaxed">
+                          This will permanently delete the user and all their data including balances, trades, messages, KYC records, and transfer logs.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => deleteMutation.mutate(u.id)}
+                        disabled={deleteMutation.isPending}
+                        className="flex-1 py-2 rounded-lg bg-red-500 text-white text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        data-testid={`button-confirm-delete-${u.id}`}
+                      >
+                        {deleteMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                        {deleteMutation.isPending ? "Deleting..." : "Yes, Delete"}
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-4 py-2 text-xs rounded-lg border border-white/10 text-[#8899aa]"
+                        data-testid={`button-cancel-delete-${u.id}`}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {isEditing && (
                   <div className="space-y-3 pt-1 border-t border-white/5">

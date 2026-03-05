@@ -548,6 +548,19 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/admin/users/:id", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const userId = Number(req.params.id);
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      if (user.role === "admin") return res.status(400).json({ message: "Cannot delete admin users" });
+      await storage.deleteUser(userId);
+      return res.json({ message: `User "${user.username}" and all related data deleted successfully` });
+    } catch (error: any) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+
   app.put("/api/admin/users/balance", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const parsed = updateBalanceSchema.safeParse(req.body);
