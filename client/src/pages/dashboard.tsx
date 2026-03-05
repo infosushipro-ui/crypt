@@ -2064,7 +2064,6 @@ function AssetTab({ user, logout }: { user: any; logout: () => void }) {
         <p className="text-2xl font-bold text-white tabular-nums" data-testid="text-total-portfolio">
           ${totalUsdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </p>
-        <p className="text-[10px] text-[#556677] mt-1">Based on live CoinGecko prices</p>
       </div>
 
       <div className="space-y-2">
