@@ -23,6 +23,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Logged-in users redirected away from login/signup/forgot-password pages to their dashboard
 - Real-time balance polling: user balances auto-refresh every 10s (admin balance changes appear without page reload)
 - User dashboard with bottom sticky navbar (Home, Market, Trade, Transfer, Asset — 5 tabs)
+- Asset tab: shows all 5 coins (BTC, ETH, USDT, USDC, DOGE) with user balances, live CoinGecko USD prices + 24h change %, USD equivalent per coin, total portfolio value card, user profile section, sign out button
 - Multi-coin balance system: BTC, ETH, USDT, USDC, DOGE (per-coin balances, admin-managed)
 - Service grid: Recharge (links to /recharge coin list), Withdraw (links to Transfer tab), Loan, Smart Contract, NFT, Customer Support
 - Withdraw flow: Transfer tab → Withdraw → coin list (only coins with balance selectable) → enter wallet address + network (manual text) + amount → 3s loading → always shows error "contact customer support"

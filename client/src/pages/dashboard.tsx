@@ -1917,62 +1917,125 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
   return null;
 }
 
+const ASSET_COINS = ["BTC", "ETH", "USDT", "USDC", "DOGE"] as const;
+
 function AssetTab({ user, logout }: { user: any; logout: () => void }) {
+  const balances: { coinName: string; balance: string }[] = user.balances || [];
+
+  const { data: prices, isLoading: pricesLoading } = useQuery<Record<string, { usd: number; usd_24h_change: number }>>({
+    queryKey: ["asset-prices"],
+    queryFn: async () => {
+      const ids = ASSET_COINS.map(c => COINGECKO_IDS[c]).join(",");
+      const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`);
+      if (!res.ok) return {};
+      return res.json();
+    },
+    refetchInterval: 30000,
+  });
+
+  const getPrice = (coin: string) => {
+    const geckoId = COINGECKO_IDS[coin];
+    if (!prices || !geckoId || !prices[geckoId]) return null;
+    return prices[geckoId];
+  };
+
+  let totalUsdValue = 0;
+  const coinRows = ASSET_COINS.map(coin => {
+    const bal = balances.find(b => b.coinName === coin);
+    const amount = parseFloat(bal?.balance || "0");
+    const priceData = getPrice(coin);
+    const usdPrice = priceData?.usd || 0;
+    const change24h = priceData?.usd_24h_change || 0;
+    const usdValue = amount * usdPrice;
+    totalUsdValue += usdValue;
+    return { coin, amount, usdPrice, change24h, usdValue };
+  });
+
   return (
-    <div className="py-6 space-y-6">
-      <h2 className="text-lg font-bold">My Account</h2>
+    <div className="py-6 space-y-5">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-bold">My Assets</h2>
+        <button
+          onClick={logout}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium"
+          data-testid="button-logout"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          Sign Out
+        </button>
+      </div>
 
       <div className="flex items-center gap-3 p-4 rounded-xl bg-[#111d32] border border-white/5">
-        <Avatar className="w-12 h-12">
-          <AvatarFallback className="bg-cyan-500/20 text-cyan-400 font-bold text-lg">
+        <Avatar className="w-10 h-10">
+          <AvatarFallback className="bg-cyan-500/20 text-cyan-400 font-bold text-sm">
             {user.username.charAt(0).toUpperCase()}
           </AvatarFallback>
         </Avatar>
-        <div>
-          <p
-            className="font-semibold text-sm"
-            data-testid="text-asset-username"
-          >
-            {user.username}
-          </p>
+        <div className="flex-1">
+          <p className="font-semibold text-sm" data-testid="text-asset-username">{user.username}</p>
           <p className="text-xs text-[#8899aa]">{user.email}</p>
         </div>
       </div>
 
-      <div className="space-y-2">
-        <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
-          <span className="text-sm text-[#8899aa]">Balance</span>
-          <span
-            className="text-sm font-bold text-cyan-400"
-            data-testid="text-asset-balance"
-          >
-            $
-            {parseFloat(user.balance || "0").toLocaleString("en-US", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </span>
-        </div>
-        <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
-          <span className="text-sm text-[#8899aa]">Role</span>
-          <span className="text-sm font-medium text-white capitalize">
-            {user.role}
-          </span>
-        </div>
-        <div className="flex items-center justify-between p-3 rounded-xl bg-[#111d32] border border-white/5">
-          <span className="text-sm text-[#8899aa]">Email</span>
-          <span className="text-sm font-medium text-white">{user.email}</span>
-        </div>
+      <div className="bg-gradient-to-br from-cyan-500/10 via-[#111d32] to-[#111d32] border border-cyan-500/10 rounded-xl p-4">
+        <p className="text-xs text-[#8899aa] mb-1">Total Portfolio Value</p>
+        <p className="text-2xl font-bold text-white tabular-nums" data-testid="text-total-portfolio">
+          ${totalUsdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </p>
+        <p className="text-[10px] text-[#556677] mt-1">Based on live CoinGecko prices</p>
       </div>
 
-      <button
-        onClick={logout}
-        className="w-full flex items-center justify-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm font-medium"
-        data-testid="button-logout"
-      >
-        <LogOut className="w-4 h-4" />
-        Sign Out
-      </button>
+      <div className="space-y-2">
+        {coinRows.map(({ coin, amount, usdPrice, change24h, usdValue }) => {
+          const meta = COIN_META[coin];
+          if (!meta) return null;
+          const Icon = meta.icon;
+          const isUp = change24h >= 0;
+
+          return (
+            <div
+              key={coin}
+              className="flex items-center gap-3 p-3.5 rounded-xl bg-[#111d32] border border-white/5"
+              data-testid={`card-asset-${coin}`}
+            >
+              <div
+                className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                style={{ backgroundColor: `${meta.color}15` }}
+              >
+                <Icon className="w-5 h-5" style={{ color: meta.color }} />
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between">
+                  <p className="font-semibold text-sm">{coin}</p>
+                  <p className="text-sm font-bold text-white tabular-nums" data-testid={`text-asset-amount-${coin}`}>
+                    {amount > 0 ? amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 }) : "0.00"}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between mt-0.5">
+                  <div className="flex items-center gap-1.5">
+                    {pricesLoading ? (
+                      <Skeleton className="h-3 w-16 bg-white/5 rounded" />
+                    ) : (
+                      <>
+                        <span className="text-[11px] text-[#8899aa] tabular-nums">
+                          ${usdPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: usdPrice < 1 ? 6 : 2 })}
+                        </span>
+                        <span className={`text-[10px] font-medium tabular-nums ${isUp ? "text-emerald-400" : "text-red-400"}`}>
+                          {isUp ? "+" : ""}{change24h.toFixed(2)}%
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-[#8899aa] tabular-nums" data-testid={`text-asset-usd-${coin}`}>
+                    ≈ ${usdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
