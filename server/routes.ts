@@ -5,6 +5,9 @@ import { authenticateToken, requireAdmin, generateToken, hashPassword, comparePa
 import { loginSchema, signupSchema, updateWalletSchema, changePasswordSchema, changeUsernameSchema, changeEmailSchema, forgotPasswordSchema, resetPasswordSchema, sendMessageSchema, updateBalanceSchema, createTradeSchema, adminDecideTradeSchema, transferSchema, updatePlatformSettingSchema, submitKycSchema, reviewKycSchema } from "@shared/schema";
 import { seedDatabase } from "./seed";
 import crypto from "crypto";
+import multer from "multer";
+import nodemailer from "nodemailer";
+import path from "path";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -265,6 +268,112 @@ export async function registerRoutes(
       return res.json(logs);
     } catch (error: any) {
       return res.status(500).json({ message: error.message });
+    }
+  });
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"];
+      const ext = path.extname(file.originalname).toLowerCase();
+      if (allowed.includes(ext)) {
+        cb(null, true);
+      } else {
+        cb(new Error("Only image files are allowed (jpg, png, gif, webp, bmp)"));
+      }
+    },
+  });
+
+  const VALID_COINS = ["BTC", "ETH", "USDT", "USDC", "DOGE"];
+
+  app.post("/api/payment-verification", authenticateToken, requireApproved, (req, res, next) => {
+    upload.array("screenshots", 5)(req, res, (err) => {
+      if (err) {
+        const msg = err instanceof multer.MulterError
+          ? (err.code === "LIMIT_FILE_SIZE" ? "File too large. Maximum 10MB per file." : err.message)
+          : err.message || "File upload failed";
+        return res.status(400).json({ message: msg });
+      }
+      next();
+    });
+  }, async (req, res) => {
+    try {
+      const files = req.files as Express.Multer.File[];
+      if (!files || files.length === 0) {
+        return res.status(400).json({ message: "Please upload at least one screenshot" });
+      }
+
+      const { coinName, amount, transactionNote } = req.body;
+      if (!coinName || !VALID_COINS.includes(coinName.toUpperCase())) {
+        return res.status(400).json({ message: "Invalid coin. Supported: " + VALID_COINS.join(", ") });
+      }
+
+      const user = await storage.getUser(req.user!.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const smtpHost = process.env.SMTP_HOST;
+      const smtpPort = parseInt(process.env.SMTP_PORT || "465");
+      const smtpUser = process.env.SMTP_USER;
+      const smtpPass = process.env.SMTP_PASS;
+      const adminEmail = process.env.ADMIN_EMAIL;
+
+      if (!smtpHost || !smtpUser || !smtpPass || !adminEmail) {
+        return res.status(500).json({ message: "Email service is not configured. Please contact support." });
+      }
+
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+          user: smtpUser,
+          pass: smtpPass,
+        },
+      });
+
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+      const attachments = files.map((file, i) => ({
+        filename: `payment_proof_${i + 1}${path.extname(file.originalname)}`,
+        content: file.buffer,
+        contentType: file.mimetype,
+      }));
+
+      const safeCoin = esc(coinName);
+      const safeUsername = esc(user.username);
+      const safeEmail = esc(user.email);
+      const safeAmount = amount ? esc(String(amount)) : "";
+      const safeNote = transactionNote ? esc(String(transactionNote)) : "";
+
+      await transporter.sendMail({
+        from: `"Sushi Pro" <${smtpUser}>`,
+        to: adminEmail,
+        subject: `Payment Verification - ${safeCoin} - ${safeUsername}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0a1628; color: #fff; padding: 24px; border-radius: 12px;">
+            <h2 style="color: #22d3ee; margin-bottom: 20px;">Payment Verification Request</h2>
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr><td style="padding: 8px 0; color: #8899aa;">User</td><td style="padding: 8px 0; font-weight: bold;">${safeUsername} (${safeEmail})</td></tr>
+              <tr><td style="padding: 8px 0; color: #8899aa;">User ID</td><td style="padding: 8px 0;">${user.id}</td></tr>
+              <tr><td style="padding: 8px 0; color: #8899aa;">Coin</td><td style="padding: 8px 0; font-weight: bold;">${safeCoin}</td></tr>
+              ${safeAmount ? `<tr><td style="padding: 8px 0; color: #8899aa;">Amount</td><td style="padding: 8px 0;">${safeAmount} ${safeCoin}</td></tr>` : ""}
+              ${safeNote ? `<tr><td style="padding: 8px 0; color: #8899aa;">Note</td><td style="padding: 8px 0;">${safeNote}</td></tr>` : ""}
+              <tr><td style="padding: 8px 0; color: #8899aa;">Screenshots</td><td style="padding: 8px 0;">${files.length} file(s) attached</td></tr>
+              <tr><td style="padding: 8px 0; color: #8899aa;">Date</td><td style="padding: 8px 0;">${new Date().toLocaleString()}</td></tr>
+            </table>
+            <p style="margin-top: 20px; color: #8899aa; font-size: 12px;">This is an automated email from Sushi Pro platform.</p>
+          </div>
+        `,
+        attachments,
+      });
+
+      return res.json({ message: "Payment verification submitted successfully. Admin will review your payment." });
+    } catch (error: any) {
+      console.error("Payment verification email error:", error.message);
+      return res.status(500).json({ message: "Failed to send verification. Please try again or contact support." });
     }
   });
 

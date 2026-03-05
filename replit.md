@@ -29,7 +29,7 @@ A mobile-first PERN stack crypto application with JWT authentication, admin pane
 - Coin swap: Transfer tab → Swap → select from/to coins, enter amount, real-time CoinGecko rate + network fees (BTC=0.0005, ETH=0.005, USDT=1, USDC=1, DOGE=2), execute swap
 - Profile dropdown with Account Settings (change username, password, email)
 - Customer Support chat: users message admin, admin sees conversations with unread badges; client sees unread badge on Customer Support icon (auto-refresh every 5s without page reload)
-- Recharge flow: /recharge shows coin list → /recharge/:coin shows wallet address + supported networks
+- Recharge flow: /recharge shows coin list → /recharge/:coin shows wallet address + supported networks + payment verification section (upload screenshot proof, optional amount/note, sends email with attachments to admin via Hostinger SMTP)
 - Market tab: coin list → click to see real-time price, 24h change, and candlestick chart (1D/7D/30D/90D)
 - Admin panel at /admin with sidebar navigation:
   - Dashboard overview
@@ -122,6 +122,7 @@ shared/
 - PUT /api/admin/users/balance (admin only - set user per-coin balance: userId, coinName, balance)
 - POST /api/messages/send, GET /api/messages/my-conversation
 - GET /api/messages/conversation/:userId, GET /api/admin/conversations
+- POST /api/payment-verification (multipart form: screenshots[], coinName, amount?, transactionNote? — sends email to admin)
 - POST /api/trades (create trade with coinName - deducts per-coin balance)
 - GET /api/trades/active (get user's current/latest trade)
 - GET /api/admin/trades (admin - list pending trades with coin info)
@@ -134,3 +135,8 @@ shared/
 ## Environment Variables
 - DATABASE_URL - PostgreSQL connection string
 - SESSION_SECRET - JWT signing secret (required)
+- ADMIN_EMAIL - Admin email for receiving payment verification screenshots
+- SMTP_HOST - SMTP server host (e.g. smtp.hostinger.com)
+- SMTP_PORT - SMTP port (465 for SSL, 587 for TLS)
+- SMTP_USER - SMTP authentication username/email
+- SMTP_PASS - SMTP authentication password
