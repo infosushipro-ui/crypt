@@ -1850,7 +1850,7 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
               Balance: <span className="text-[#8899aa] font-medium">{fromBalance.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 })} {swapFrom}</span>
             </span>
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-2">
             {WITHDRAW_COINS.map((coin) => {
               const meta = COIN_META[coin];
               const Icon = meta.icon;
@@ -1871,11 +1871,15 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
           </div>
           <div className="relative">
             <Input
-              type="number"
+              type="text"
+              inputMode="decimal"
               value={swapAmount}
-              onChange={(e) => setSwapAmount(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "" || /^\d*\.?\d*$/.test(v)) setSwapAmount(v);
+              }}
               placeholder={`Enter amount in ${swapFrom}`}
-              className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677] pr-16"
+              className="bg-[#0a1628] border-white/10 text-white placeholder:text-[#556677] pr-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               data-testid="input-swap-amount"
             />
             <button
@@ -1911,7 +1915,7 @@ function TransferTab({ user, token, setActiveTab }: { user: any; token: string; 
 
         <div className="rounded-xl bg-[#111d32] border border-white/5 p-4 space-y-3">
           <Label className="text-xs text-[#8899aa] font-semibold">To</Label>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-2">
             {WITHDRAW_COINS.filter(c => c !== swapFrom).map((coin) => {
               const meta = COIN_META[coin];
               const Icon = meta.icon;
