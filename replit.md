@@ -129,9 +129,8 @@ shared/
 - GET /api/admin/trades (admin - list pending trades with coin info)
 - PUT /api/admin/trades/:id/decide (admin - set win/loss decision)
 
-## Admin Credentials (seeded)
-- Email: admin@cryptoapp.com
-- Password: admin123
+## Admin Credentials
+- Seeded automatically on first run (see server/seed.ts)
 
 ## Environment Variables
 - DATABASE_URL - PostgreSQL connection string

@@ -159,8 +159,8 @@ postgresql://postgres:mypassword@localhost:5432/kryptx
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/SultanMehmoodRubnawaz/Crypto-Saud.git
-   cd Crypto-Saud
+   git clone <your-repository-url>
+   cd crypt
    ```
 
 2. Install dependencies:
@@ -195,16 +195,11 @@ The SQL file contains all 7 tables and seeds the admin account and default walle
 
 ---
 
-## Default Admin Credentials
+## Default Admin Account
 
-After setup, an admin account is automatically seeded:
+After setup, an admin account is automatically seeded. Check `server/seed.ts` for the default credentials.
 
-| Field | Value |
-|-------|-------|
-| **Email** | admin@cryptoapp.com |
-| **Password** | admin123 |
-
-Access the admin panel at `/admin` and log in with these credentials.
+Access the admin panel at `/admin`.
 
 ---
 

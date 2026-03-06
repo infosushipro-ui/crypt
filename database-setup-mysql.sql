@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS kyc_requests (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- 10. Seed admin user (password: admin123, account_status: approved)
+-- 10. Seed admin user (account_status: approved)
 INSERT INTO users (username, email, password, role, balance, account_status)
 VALUES (
   'admin',
