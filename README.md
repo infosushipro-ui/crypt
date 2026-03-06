@@ -148,58 +148,66 @@ postgresql://postgres:mypassword@localhost:5432/kryptx
 
 ---
 
-## Getting Started
+## Deployment / Setup Guide
 
-### Prerequisites
+### 1. Environment Variables (Required)
 
-- Node.js 18+
-- PostgreSQL database
+You must set the following environment variables before the app will work. On Replit, go to **Tools → Secrets**. On other platforms, use a `.env` file or your hosting provider's env config.
 
-### Installation
+| Variable | Required | Description | Example |
+|----------|----------|-------------|---------|
+| `DATABASE_URL` | Yes | PostgreSQL (NeonDB or any Postgres) connection string | `postgresql://user:pass@ep-xxx.us-east-2.aws.neon.tech/dbname?sslmode=require` |
+| `SESSION_SECRET` | Yes | Random secret string for signing JWT tokens. Must be long and random. | `a1b2c3d4e5f6...` (64+ chars) |
+| `SMTP_HOST` | Yes | SMTP server host for sending emails (payment verification) | `smtp.hostinger.com` |
+| `SMTP_PORT` | Yes | SMTP port number | `465` (SSL) or `587` (TLS) |
+| `SMTP_USER` | Yes | SMTP login email/username | `noreply@yourdomain.com` |
+| `SMTP_PASS` | Yes | SMTP login password | Your email password |
 
-1. Clone the repository:
-   ```bash
-   git clone <your-repository-url>
-   cd crypt
+### 2. Database Setup (NeonDB Recommended)
+
+1. Create a free PostgreSQL database on [NeonDB](https://neon.tech) (or any PostgreSQL provider)
+2. Copy the connection string — it looks like:
    ```
-
-2. Install dependencies:
-   ```bash
-   npm install
+   postgresql://username:password@ep-something.us-east-2.aws.neon.tech/dbname?sslmode=require
    ```
-
-3. Create your `.env` file with `DATABASE_URL` and `SESSION_SECRET` (see Environment Variables above)
-
-4. Push the database schema:
+3. Set it as the `DATABASE_URL` environment variable
+4. Run the schema push:
    ```bash
    npm run db:push
    ```
+   This creates all tables and seeds the admin account automatically.
 
-5. Start the development server:
-   ```bash
-   npm run dev
-   ```
+### 3. Generate SESSION_SECRET
 
-6. Open `http://localhost:5000` in your browser
+Run this command to generate a secure random secret:
+```bash
+node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+```
+Copy the output and set it as the `SESSION_SECRET` environment variable.
 
-### Alternative: Manual Database Setup
+### 4. SMTP Setup (For Payment Verification Emails)
 
-If you prefer to set up the database manually using SQL:
+The app sends email notifications to the admin when users submit payment verification screenshots. You need a working SMTP provider:
+
+- **Hostinger**: Use `smtp.hostinger.com`, port `465`, with your Hostinger email credentials
+- **Gmail**: Use `smtp.gmail.com`, port `587`, with an App Password (not your regular password)
+- **Other**: Any SMTP provider will work
+
+### 5. Installation & Run
 
 ```bash
-createdb kryptx
-psql -U your_username -d kryptx -f database-setup-mysql.sql
+git clone <your-repository-url>
+cd crypt
+npm install
+npm run db:push
+npm run dev
 ```
 
-The SQL file contains all 7 tables and seeds the admin account and default wallet addresses.
+The app runs on `http://localhost:5000`
 
----
+### 6. Admin Account
 
-## Default Admin Account
-
-After setup, an admin account is automatically seeded. Check `server/seed.ts` for the default credentials.
-
-Access the admin panel at `/admin`.
+An admin account is automatically created on first run. Check `server/seed.ts` for the default credentials. Access the admin panel at `/admin`.
 
 ---
 
